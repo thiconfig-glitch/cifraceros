@@ -217,7 +217,10 @@
                         <div class="song-tools">
                             <div class="tool-group" id="sv-transpose-container">
                                 <span class="tool-label">Tom:</span>
-                                <div class="transpose-badge" id="sv-transpose" style="margin: 0; padding: 4px 8px;"></div>
+                                <button type="button" class="tool-btn" id="btn-transpose-down" onclick="window.transposeCurrentSong(-1)" title="Diminuir meio tom (-1 semitom)">-</button>
+                                <div class="transpose-badge" id="sv-transpose" style="margin: 0; padding: 4px 10px;"></div>
+                                <button type="button" class="tool-btn" id="btn-transpose-up" onclick="window.transposeCurrentSong(1)" title="Aumentar meio tom (+1 semitom)">+</button>
+                                <button type="button" class="tool-btn" id="btn-transpose-reset" onclick="window.resetTranspose()" style="display: none;" title="Voltar para o tom original salvo">Original</button>
                             </div>
                             <div class="tool-group">
                                 <span class="tool-label">Fonte:</span>

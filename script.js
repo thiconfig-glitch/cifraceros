@@ -54,6 +54,8 @@ let scrollPos = 0;
 let isInitialLoad = true;
 let isDataLoaded = false;
 let currentActiveSongId = null;
+let currentActiveSong = null;
+let currentSemitoneOffset = 0;
 let lastSyncToastTime = 0;
 let lastKnownSongsCount = 0;
 
@@ -1173,13 +1175,122 @@ function isChordLine(line) {
     return tokens.every(token => isChordToken(token) || isChordAuxToken(token));
 }
 
-function highlightChordTokens(segment) {
-    return segment.replace(/(\S+)/g, token => (
-        isChordToken(token) ? `<span class="chord">${token}</span>` : token
-    ));
+const NOTE_TO_SEMITONE = {
+    'C': 0, 'B#': 0,
+    'C#': 1, 'Db': 1,
+    'D': 2,
+    'D#': 3, 'Eb': 3,
+    'E': 4, 'Fb': 4,
+    'F': 5, 'E#': 5,
+    'F#': 6, 'Gb': 6,
+    'G': 7,
+    'G#': 8, 'Ab': 8,
+    'A': 9,
+    'A#': 10, 'Bb': 10,
+    'B': 11, 'Cb': 11
+};
+const TRANSPOSE_SHARP_SCALE = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+const TRANSPOSE_FLAT_SCALE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+function transposeNote(note, semitones) {
+    const idx = NOTE_TO_SEMITONE[note];
+    if (idx === undefined || !semitones) return note;
+    const targetIdx = ((idx + semitones) % 12 + 12) % 12;
+    return note.includes('b') ? TRANSPOSE_FLAT_SCALE[targetIdx] : TRANSPOSE_SHARP_SCALE[targetIdx];
 }
 
-function formatCifraText(text) {
+function splitOuterChordWrappers(token) {
+    let prefix = '';
+    let suffix = '';
+    let core = token;
+
+    const leadMatch = core.match(/^([\[*,.;:]+)(.*)$/);
+    if (leadMatch) {
+        prefix += leadMatch[1];
+        core = leadMatch[2];
+    }
+    const trailMatch = core.match(/^(.*?)([\]*,.;:]+)$/);
+    if (trailMatch) {
+        core = trailMatch[1];
+        suffix = trailMatch[2] + suffix;
+    }
+
+    while (core.startsWith('(') && core.endsWith(')')) {
+        const inner = core.slice(1, -1);
+        let depth = 0;
+        let balanced = true;
+        for (const ch of inner) {
+            if (ch === '(') depth++;
+            else if (ch === ')') depth--;
+            if (depth < 0) {
+                balanced = false;
+                break;
+            }
+        }
+        if (balanced && depth === 0) {
+            prefix += '(';
+            suffix = ')' + suffix;
+            core = inner;
+        } else {
+            break;
+        }
+    }
+    if (core.startsWith('(') && !core.includes(')')) {
+        prefix += '(';
+        core = core.slice(1);
+    }
+    if (core.endsWith(')')) {
+        const opens = (core.match(/\(/g) || []).length;
+        const closes = (core.match(/\)/g) || []).length;
+        if (closes > opens) {
+            core = core.slice(0, -1);
+            suffix = ')' + suffix;
+        }
+    }
+    return { prefix, core, suffix };
+}
+
+function transposeChordToken(rawToken, semitones) {
+    if (!semitones || !isChordToken(rawToken)) return rawToken;
+    const { prefix, core, suffix } = splitOuterChordWrappers(rawToken);
+    const rootMatch = core.match(/^([A-G][#b]?)(.*)$/);
+    if (!rootMatch) return rawToken;
+
+    const transposedRoot = transposeNote(rootMatch[1], semitones);
+    let rest = rootMatch[2];
+    const bassMatch = rest.match(/^(.*)\/([A-G][#b]?)$/);
+    if (bassMatch) {
+        rest = `${bassMatch[1]}/${transposeNote(bassMatch[2], semitones)}`;
+    }
+    return `${prefix}${transposedRoot}${rest}${suffix}`;
+}
+
+function highlightChordTokens(segment, semitones = 0) {
+    if (!semitones) {
+        return segment.replace(/(\S+)/g, token => (
+            isChordToken(token) ? `<span class="chord">${token}</span>` : token
+        ));
+    }
+
+    // Preserva o alinhamento horizontal quando um acorde muda de tamanho
+    return segment.replace(/(\S+)([ ]*)/g, (full, token, spaces) => {
+        if (!isChordToken(token)) return full;
+        const nextToken = transposeChordToken(token, semitones);
+        const diff = nextToken.length - token.length;
+        let adjustedSpaces = spaces;
+        if (spaces.length > 0) {
+            if (diff > 0) {
+                const keep = Math.max(1, spaces.length - diff);
+                adjustedSpaces = ' '.repeat(keep);
+            } else if (diff < 0) {
+                adjustedSpaces = spaces + ' '.repeat(-diff);
+            }
+        }
+        return `<span class="chord">${nextToken}</span>${adjustedSpaces}`;
+    });
+}
+
+function formatCifraText(text, semitones = 0) {
     if (!text) return '';
 
     const lines = sanitizeCifraText(text)
@@ -1221,14 +1332,14 @@ function formatCifraText(text) {
                     line = `${sectionMatch[1]}<span class="cifra-section-tag">${sectionMatch[2]}</span>${sectionMatch[3]}`;
                 } else if (sectionWithChordsMatch && isChordLine(sectionWithChordsMatch[4])) {
                     const tagPart = `<span class="cifra-section-tag">${sectionWithChordsMatch[2]}</span>`;
-                    const chordsPart = highlightChordTokens(sectionWithChordsMatch[4]);
+                    const chordsPart = highlightChordTokens(sectionWithChordsMatch[4], semitones);
                     line = `${sectionWithChordsMatch[1]}${tagPart}${sectionWithChordsMatch[3]}${chordsPart}`;
                 } else if (colonSectionMatch && isChordLine(colonSectionMatch[4])) {
                     const tagPart = `<span class="cifra-section-tag">${colonSectionMatch[2]}</span>`;
-                    const chordsPart = highlightChordTokens(colonSectionMatch[4]);
+                    const chordsPart = highlightChordTokens(colonSectionMatch[4], semitones);
                     line = `${colonSectionMatch[1]}${tagPart}${colonSectionMatch[3]}${chordsPart}`;
                 } else if (isChordLine(line)) {
-                    line = highlightChordTokens(line);
+                    line = highlightChordTokens(line, semitones);
                 }
             }
             currentBlock.push(line);
@@ -1457,12 +1568,70 @@ if (window.screen && window.screen.orientation) {
     } catch (e) {}
 }
 
+function updateTransposeBadgeUI(song) {
+    const transposeBadge = document.getElementById('sv-transpose');
+    const resetBtn = document.getElementById('btn-transpose-reset');
+    const baseLabel = (song && song.transpose) ? song.transpose.trim() : 'Original';
+
+    if (transposeBadge) {
+        if (currentSemitoneOffset === 0) {
+            transposeBadge.textContent = baseLabel;
+        } else {
+            const sign = currentSemitoneOffset > 0 ? `+${currentSemitoneOffset}` : `${currentSemitoneOffset}`;
+            const keyMatch = baseLabel.match(/^([A-G][#b]?)(.*)$/);
+            if (keyMatch) {
+                const newKey = transposeNote(keyMatch[1], currentSemitoneOffset);
+                transposeBadge.textContent = `${newKey} (${sign})`;
+            } else {
+                transposeBadge.textContent = `${baseLabel} (${sign})`;
+            }
+        }
+    }
+    if (resetBtn) {
+        resetBtn.style.display = currentSemitoneOffset !== 0 ? 'inline-flex' : 'none';
+        resetBtn.classList.toggle('active', currentSemitoneOffset !== 0);
+    }
+}
+
+window.transposeCurrentSong = function(delta) {
+    if (!currentActiveSong || window.appMode === 'letras') return;
+    let next = currentSemitoneOffset + delta;
+    if (next >= 12) next -= 12;
+    if (next <= -12) next += 12;
+    currentSemitoneOffset = next;
+
+    const contentArea = document.getElementById('sv-content');
+    if (contentArea) {
+        contentArea.innerHTML = formatCifraText(currentActiveSong.lyrics, currentSemitoneOffset);
+    }
+    updateTransposeBadgeUI(currentActiveSong);
+    if (typeof window.triggerResponsiveAutoFit === 'function') {
+        window.triggerResponsiveAutoFit();
+    }
+};
+
+window.resetTranspose = function() {
+    if (!currentActiveSong || currentSemitoneOffset === 0) return;
+    currentSemitoneOffset = 0;
+
+    const contentArea = document.getElementById('sv-content');
+    if (contentArea) {
+        contentArea.innerHTML = formatCifraText(currentActiveSong.lyrics, 0);
+    }
+    updateTransposeBadgeUI(currentActiveSong);
+    if (typeof window.triggerResponsiveAutoFit === 'function') {
+        window.triggerResponsiveAutoFit();
+    }
+};
+
 window.openSong = function(song) {
     hideAll();
     stopAutoScroll();
     scrollPos = 0;
     closeSidebar();
     currentActiveSongId = song.id;
+    currentActiveSong = song;
+    currentSemitoneOffset = 0;
     if (typeof window.requestScreenWakeLock === 'function') window.requestScreenWakeLock();
     if (typeof window.pushNavigationState === 'function') window.pushNavigationState('song');
 
@@ -1470,12 +1639,11 @@ window.openSong = function(song) {
     document.getElementById('sv-title').textContent = song.title;
     
     const transposeContainer = document.getElementById('sv-transpose-container');
-    const transposeBadge = document.getElementById('sv-transpose');
     if (window.appMode === 'letras') {
         if (transposeContainer) transposeContainer.style.display = 'none';
     } else {
         if (transposeContainer) transposeContainer.style.display = 'flex';
-        if (transposeBadge) transposeBadge.textContent = song.transpose ? song.transpose : 'Original';
+        updateTransposeBadgeUI(song);
     }
     
     const syncBtnContainer = document.getElementById('sync-btn-container');
@@ -1491,7 +1659,7 @@ window.openSong = function(song) {
     }
 
     const contentArea = document.getElementById('sv-content');
-    contentArea.innerHTML = formatCifraText(song.lyrics);
+    contentArea.innerHTML = formatCifraText(song.lyrics, currentSemitoneOffset);
     contentArea.style.fontSize = `${currentFontSize}rem`;
 
     if (window.appMode === 'letras') {
