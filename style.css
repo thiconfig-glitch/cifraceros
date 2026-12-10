@@ -3093,3 +3093,55 @@ footer {
     background: rgba(251, 191, 36, 0.18);
     border-color: var(--chord-color);
 }
+
+/* Banner de Atualização do APK (App Nativo Android) */
+.apk-update-banner {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top, 12px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9500;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    max-width: calc(100vw - 24px);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid var(--chord-color);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #fff;
+    font-size: 0.88rem;
+}
+
+.apk-update-banner-text {
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.apk-update-banner-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--chord-color), #ea580c);
+    color: #000;
+    font-weight: 700;
+    font-size: 0.82rem;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.apk-update-banner-close {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1rem;
+    cursor: pointer;
+    padding: 4px 6px;
+    line-height: 1;
+}

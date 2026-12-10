@@ -29,7 +29,7 @@ function main() {
     throw new Error('As versões de package.json, package-lock.json e Android estão divergentes; alinhe-as antes de publicar.');
   }
 
-  const versionedFiles = ['index.html', 'sw.js'].map((file) => [file, read(file)]);
+  const versionedFiles = ['index.html', 'sw.js', 'script.js', 'version.json'].map((file) => [file, read(file)]);
   for (const [file, contents] of versionedFiles) {
     if (!contents.includes(packageJson.version)) throw new Error(`${file} não contém a versão atual ${packageJson.version}.`);
   }

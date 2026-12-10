@@ -1,8 +1,10 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getFirestore, enableIndexedDbPersistence, collection, onSnapshot, addDoc, updateDoc, doc, serverTimestamp, query, orderBy, deleteDoc, getDocs, limit, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import Fuse from "https://cdn.jsdelivr.net/npm/fuse.js@6.6.2/dist/fuse.esm.js";
-import Sortable from "https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/modular/sortable.esm.js";
+import { initializeApp } from "./vendor/firebase-app.js";
+import { getFirestore, enableIndexedDbPersistence, collection, onSnapshot, addDoc, updateDoc, doc, serverTimestamp, query, orderBy, deleteDoc, getDocs, limit, setDoc, writeBatch } from "./vendor/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "./vendor/firebase-auth.js";
+import Fuse from "./vendor/fuse.esm.js";
+import Sortable from "./vendor/sortable.esm.js";
+
+const APP_VERSION = '1.19.23';
 const firebaseConfig = {
     apiKey: "AIzaSyBrcWWcFJiiGDNwmtHfC06on07yjV01Xvo",
     authDomain: "cifraceros.firebaseapp.com",
@@ -3254,4 +3256,207 @@ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App
 // Suporte para Navegação por Histórico no Browser / PWA
 window.addEventListener('popstate', () => {
     window.handleAppBackButton();
+});
+
+// =======================================================
+// AVISO AUTOMÁTICO DE NOVA VERSÃO DO APK (APP NATIVO)
+// =======================================================
+function isNewerVersion(remoteVersion, localVersion) {
+    if (typeof remoteVersion !== 'string' || typeof localVersion !== 'string') return false;
+    const remoteParts = remoteVersion.trim().split('.').map(n => parseInt(n, 10) || 0);
+    const localParts = localVersion.trim().split('.').map(n => parseInt(n, 10) || 0);
+    const maxLen = Math.max(remoteParts.length, localParts.length);
+    for (let i = 0; i < maxLen; i++) {
+        const r = remoteParts[i] || 0;
+        const l = localParts[i] || 0;
+        if (r > l) return true;
+        if (r < l) return false;
+    }
+    return false;
+}
+
+function showApkUpdateBanner(version, apkUrl) {
+    if (document.getElementById('apk-update-banner')) return;
+    const banner = document.createElement('div');
+    banner.id = 'apk-update-banner';
+    banner.className = 'apk-update-banner';
+
+    const text = document.createElement('span');
+    text.className = 'apk-update-banner-text';
+    text.textContent = `🚀 Nova versão v${version} disponível`;
+
+    const link = document.createElement('a');
+    link.className = 'apk-update-banner-btn';
+    link.href = apkUrl || `https://thiconfig-glitch.github.io/cifraceros/cifraceros-v${version}.apk`;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = '⬇️ Baixar APK';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'apk-update-banner-close';
+    closeBtn.title = 'Fechar aviso';
+    closeBtn.textContent = '✕';
+    closeBtn.onclick = () => banner.remove();
+
+    banner.appendChild(text);
+    banner.appendChild(link);
+    banner.appendChild(closeBtn);
+    document.body.appendChild(banner);
+}
+
+async function checkForApkUpdate() {
+    if (!isNativePlatform || !navigator.onLine) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+        const res = await fetch(`https://thiconfig-glitch.github.io/cifraceros/version.json?t=${Date.now()}`, {
+            signal: controller.signal,
+            cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && isNewerVersion(data.version, APP_VERSION)) {
+            showApkUpdateBanner(data.version, data.apkUrl);
+        }
+    } catch (err) {
+        // Silencioso para não incomodar offline ou em rede instável
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+if (isNativePlatform) {
+    setTimeout(() => { checkForApkUpdate(); }, 3000);
+}
+
+// =======================================================
+// ERGONOMIA DE PALCO: NAVEGAÇÃO SETLIST, SWIPE E PEDAL BT
+// =======================================================
+window.navigateSetlist = function(direction) {
+    const songView = document.getElementById('song-view');
+    if (!songView || songView.style.display !== 'block') return false;
+    if (!Array.isArray(setlistIds) || setlistIds.length === 0) return false;
+
+    const currentIdx = setlistIds.indexOf(currentActiveSongId);
+    let targetIdx = -1;
+
+    if (currentIdx === -1) {
+        if (direction > 0) targetIdx = 0;
+        else return false;
+    } else {
+        targetIdx = currentIdx + direction;
+    }
+
+    if (targetIdx < 0) {
+        window.showToast('⚡ Setlist', 'Você já está na primeira música do Setlist.');
+        return false;
+    }
+    if (targetIdx >= setlistIds.length) {
+        window.showToast('⚡ Setlist', 'Você chegou ao fim do Setlist.');
+        return false;
+    }
+
+    const targetSong = songsData.find(s => s.id === setlistIds[targetIdx]);
+    if (!targetSong) return false;
+
+    window.openSong(targetSong);
+    window.showToast(`⚡ Setlist (${targetIdx + 1}/${setlistIds.length})`, targetSong.title);
+    return true;
+};
+
+// Swipe horizontal no #song-view para trocar de música no Setlist
+(() => {
+    const songView = document.getElementById('song-view');
+    if (!songView) return;
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isValidSwipeStart = false;
+
+    songView.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) {
+            isValidSwipeStart = false;
+            return;
+        }
+        const target = e.target;
+        if (target && target.closest('input, textarea, button, a, select')) {
+            isValidSwipeStart = false;
+            return;
+        }
+        const svContent = document.getElementById('sv-content');
+        if (svContent && svContent.scrollWidth > svContent.clientWidth + 20) {
+            isValidSwipeStart = false;
+            return;
+        }
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        isValidSwipeStart = true;
+    }, { passive: true });
+
+    songView.addEventListener('touchend', (e) => {
+        if (!isValidSwipeStart || e.changedTouches.length !== 1) return;
+        isValidSwipeStart = false;
+
+        const deltaX = e.changedTouches[0].clientX - touchStartX;
+        const deltaY = e.changedTouches[0].clientY - touchStartY;
+
+        if (Math.abs(deltaX) > 75 && Math.abs(deltaX) > Math.abs(deltaY) * 1.6) {
+            if (deltaX < 0) window.navigateSetlist(1);
+            else window.navigateSetlist(-1);
+        }
+    }, { passive: true });
+})();
+
+// Atalhos de Teclado e Pedal Bluetooth (PageDown / PageUp / Space / etc.)
+document.addEventListener('keydown', (e) => {
+    const activeEl = document.activeElement;
+    if (activeEl && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) || activeEl.isContentEditable)) {
+        return;
+    }
+
+    const songView = document.getElementById('song-view');
+    if (!songView || songView.style.display !== 'block') return;
+
+    const mainContent = document.querySelector('.main-content');
+
+    if (e.code === 'Space') {
+        e.preventDefault();
+        window.toggleAutoScroll();
+    } else if (e.key === 'PageDown') {
+        e.preventDefault();
+        if (mainContent) {
+            const atBottom = mainContent.scrollTop + mainContent.clientHeight >= mainContent.scrollHeight - 10;
+            if (atBottom) {
+                window.navigateSetlist(1);
+            } else {
+                mainContent.scrollBy({ top: Math.round(mainContent.clientHeight * 0.75), behavior: 'smooth' });
+            }
+        }
+    } else if (e.key === 'PageUp') {
+        e.preventDefault();
+        if (mainContent) {
+            const atTop = mainContent.scrollTop <= 5;
+            if (atTop) {
+                window.navigateSetlist(-1);
+            } else {
+                mainContent.scrollBy({ top: -Math.round(mainContent.clientHeight * 0.75), behavior: 'smooth' });
+            }
+        }
+    } else if (e.key === ']' || (e.altKey && e.key === 'ArrowRight')) {
+        e.preventDefault();
+        window.navigateSetlist(1);
+    } else if (e.key === '[' || (e.altKey && e.key === 'ArrowLeft')) {
+        e.preventDefault();
+        window.navigateSetlist(-1);
+    } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        window.adjustFontSize(0.1);
+    } else if (e.key === '-') {
+        e.preventDefault();
+        window.adjustFontSize(-0.1);
+    } else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        window.toggleFocusMode();
+    }
 });

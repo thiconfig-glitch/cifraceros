@@ -15,8 +15,25 @@ const webFiles = [
     'script.js',
     'error_tracker.js',
     'manifest.json',
-    'sw.js'
+    'sw.js',
+    'version.json'
 ];
+
+function copyDirRecursive(srcDir, destDir) {
+    if (!fs.existsSync(srcDir)) return;
+    if (!fs.existsSync(destDir)) {
+        fs.mkdirSync(destDir, { recursive: true });
+    }
+    for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+        const srcPath = path.join(srcDir, entry.name);
+        const destPath = path.join(destDir, entry.name);
+        if (entry.isDirectory()) {
+            copyDirRecursive(srcPath, destPath);
+        } else {
+            fs.copyFileSync(srcPath, destPath);
+        }
+    }
+}
 
 console.log('🔄 Sincronizando arquivos web para a pasta www...');
 
@@ -30,5 +47,12 @@ webFiles.forEach(file => {
         console.warn(` ⚠️ Arquivo não encontrado: ${file}`);
     }
 });
+
+const vendorSrc = path.join(rootDir, 'vendor');
+const vendorDest = path.join(wwwDir, 'vendor');
+if (fs.existsSync(vendorSrc)) {
+    copyDirRecursive(vendorSrc, vendorDest);
+    console.log(' ✅ Copiado: vendor/');
+}
 
 console.log('✨ Pasta www sincronizada com sucesso!');

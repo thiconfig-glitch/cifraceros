@@ -1,11 +1,17 @@
-const CACHE_NAME = 'cifraceros-v1.19.22';
+const CACHE_NAME = 'cifraceros-v1.19.23';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
   './script.js',
   './error_tracker.js',
-  './manifest.json'
+  './manifest.json',
+  './version.json',
+  './vendor/firebase-app.js',
+  './vendor/firebase-firestore.js',
+  './vendor/firebase-auth.js',
+  './vendor/fuse.esm.js',
+  './vendor/sortable.esm.js'
 ];
 
 self.addEventListener('install', event => {
