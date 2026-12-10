@@ -4,7 +4,7 @@
     --surface-border: rgba(255, 255, 255, 0.08);
     --text-color: #ffffff; /* Branco puro para maior contraste */
     --text-muted: #cbd5e1; /* Mais claro para não ficar apagado */
-    --chord-color: #ff6b00;
+    --chord-color: #fbbf24;
     --chord-glow: transparent;
     --primary-color: #3b82f6;
     --primary-hover: #2563eb;
@@ -700,7 +700,7 @@ body.is-native-app textarea {
 }
 
 .chip.active {
-    background: linear-gradient(135deg, var(--chord-color), #ea580c);
+    background: linear-gradient(135deg, var(--chord-color), #f59e0b);
     color: #000;
     border-color: transparent;
     font-weight: 600;
@@ -1039,7 +1039,7 @@ body.is-native-app textarea {
 .tool-btn:active { transform: translateY(0); }
 
 .tool-btn.active {
-    background: linear-gradient(135deg, var(--chord-color), #ea580c);
+    background: linear-gradient(135deg, var(--chord-color), #f59e0b);
     color: #000;
     border-color: transparent;
     box-shadow: 0 4px 12px rgba(251, 191, 36, 0.3);
@@ -1355,7 +1355,7 @@ body.letras-mode #sv-notes-container {
 .btn:active { transform: translateY(0); }
 
 .btn-accent { 
-    background: linear-gradient(135deg, var(--chord-color), #ea580c);
+    background: linear-gradient(135deg, var(--chord-color), #f59e0b);
     color: #000; 
     border: none;
     box-shadow: 0 4px 15px rgba(251, 191, 36, 0.2);
@@ -3127,7 +3127,7 @@ footer {
 .apk-update-banner-btn {
     padding: 6px 12px;
     border-radius: 8px;
-    background: linear-gradient(135deg, var(--chord-color), #ea580c);
+    background: linear-gradient(135deg, var(--chord-color), #f59e0b);
     color: #000;
     font-weight: 700;
     font-size: 0.82rem;

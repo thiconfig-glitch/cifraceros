@@ -626,7 +626,7 @@ function renderPlaylistChips() {
         btnDrawer.className = 'chip chip-playlists-drawer-btn';
         btnDrawer.title = 'Abrir painel completo de listas e playlists';
         btnDrawer.innerHTML = '📁 Ver Listas';
-        btnDrawer.style.cssText = 'border-color: rgba(255, 107, 0, 0.45); color: var(--chord-color);';
+        btnDrawer.style.cssText = 'border-color: rgba(251, 191, 36, 0.4); color: var(--chord-color);';
         btnDrawer.onclick = () => window.toggleMobilePlaylists(true);
         container.appendChild(btnDrawer);
     }
