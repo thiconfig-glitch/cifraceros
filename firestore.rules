@@ -13,17 +13,28 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
 
-    // 2. Chat da Equipe: Todos podem ler e enviar mensagens; apenas Admin pode limpar/excluir
+    // 2. Chat da Equipe: Todos podem ler e enviar mensagens válidas; apenas Admin pode editar/excluir
     match /letras_chat/{msgId} {
       allow read: if true;
-      allow create: if true;
+      allow create: if request.resource.data.role in ['teclado', 'bolha']
+                    && request.resource.data.text is string
+                    && request.resource.data.text.size() > 0
+                    && request.resource.data.text.size() <= 500;
       allow update, delete: if request.auth != null;
     }
 
-    // 3. Estado do Culto (Setlists e Sincronização Teclado ⇄ Vocal em tempo real)
+    // 3. Estado do Culto (Playlists protegidas, Setlists e Sincronização em tempo real validados)
     match /app_state/{stateId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if (stateId in ['playlists_cifras', 'playlists_letras'] && request.auth != null)
+                   || (stateId in ['setlist_cifras', 'setlist_letras']
+                       && request.resource.data.ids is list
+                       && request.resource.data.ids.size() <= 100)
+                   || (stateId in ['letras_sync', 'cifras_sync']
+                       && request.resource.data.songId is string
+                       && request.resource.data.songId.size() > 0
+                       && request.resource.data.songId.size() <= 128)
+                   || request.auth != null;
     }
 
     // Bloqueio preventivo padrão

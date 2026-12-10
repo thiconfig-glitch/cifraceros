@@ -52,6 +52,14 @@ function main() {
 
   const apk = path.join(root, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
   if (!fs.existsSync(apk)) throw new Error('Build terminou sem gerar o APK esperado.');
+
+  // Remove APKs versionados antigos da raiz para evitar acúmulo no repositório
+  for (const entry of fs.readdirSync(root)) {
+    if (/^cifraceros-v.*\.apk$/i.test(entry) && entry !== `cifraceros-v${nextVersion}.apk`) {
+      fs.unlinkSync(path.join(root, entry));
+    }
+  }
+
   fs.copyFileSync(apk, path.join(root, 'cifraceros.apk'));
   fs.copyFileSync(apk, path.join(root, `cifraceros-v${nextVersion}.apk`));
 

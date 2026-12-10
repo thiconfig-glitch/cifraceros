@@ -38,7 +38,9 @@ window.appMode = null;
 window.letrasRole = null;
 let unsubChat = null;
 let unsubLetrasSync = null;
+let unsubCifrasSync = null;
 let pendingSyncSongId = null;
+const clientSessionId = 'cli_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now();
 let selectedPlaylistFilter = 'all';
 let isAdmin = false;
 let editingSongId = null;
@@ -524,6 +526,14 @@ function finalizeAppModeSelection(mode) {
         const syncContainer = document.getElementById('teclado-sync-toggle-container');
         const btnSyncMobile = document.getElementById('btn-mobile-sync-toggle');
         const btnSyncDesktop = document.getElementById('btn-desktop-sync-toggle');
+        const cifrasSyncContainer = document.getElementById('cifras-sync-toggle-container');
+        const btnCifrasMobile = document.getElementById('btn-mobile-cifras-sync-toggle');
+        if (cifrasSyncContainer) cifrasSyncContainer.style.display = 'none';
+        if (btnCifrasMobile) btnCifrasMobile.style.display = 'none';
+        if (unsubCifrasSync) {
+            unsubCifrasSync();
+            unsubCifrasSync = null;
+        }
         if (window.letrasRole === 'teclado') {
             if (syncContainer) syncContainer.style.display = 'block';
             if (btnSyncMobile) btnSyncMobile.style.display = 'inline-block';
@@ -541,6 +551,19 @@ function finalizeAppModeSelection(mode) {
         if (chatPopup) chatPopup.style.display = 'none';
         if (btnFloatingChat) btnFloatingChat.style.display = 'none';
         if (svChatContainer) svChatContainer.style.display = 'none';
+
+        const syncContainer = document.getElementById('teclado-sync-toggle-container');
+        const btnSyncMobile = document.getElementById('btn-mobile-sync-toggle');
+        if (syncContainer) syncContainer.style.display = 'none';
+        if (btnSyncMobile) btnSyncMobile.style.display = 'none';
+        if (btnDisparoMobile) btnDisparoMobile.style.display = 'none';
+
+        const cifrasSyncContainer = document.getElementById('cifras-sync-toggle-container');
+        const btnCifrasMobile = document.getElementById('btn-mobile-cifras-sync-toggle');
+        if (cifrasSyncContainer) cifrasSyncContainer.style.display = 'block';
+        if (btnCifrasMobile) btnCifrasMobile.style.display = 'inline-block';
+        window.updateCifrasSyncButtonsUI(false);
+        startListeningToCifrasSync();
         
         const notesContainer = document.getElementById('sv-notes-container');
         if (notesContainer) notesContainer.style.display = 'flex';
@@ -601,7 +624,7 @@ function renderPlaylistChips() {
         btnDrawer.className = 'chip chip-playlists-drawer-btn';
         btnDrawer.title = 'Abrir painel completo de listas e playlists';
         btnDrawer.innerHTML = '📁 Ver Listas';
-        btnDrawer.style.cssText = 'border-color: rgba(251, 191, 36, 0.4); color: var(--chord-color);';
+        btnDrawer.style.cssText = 'border-color: rgba(255, 107, 0, 0.45); color: var(--chord-color);';
         btnDrawer.onclick = () => window.toggleMobilePlaylists(true);
         container.appendChild(btnDrawer);
     }
@@ -1081,17 +1104,83 @@ window.renderSongViewPlaylists = function() {
     });
 }
 
+const CHORD_TOKEN_REGEX = /^[A-G][#b]?(?:m(?!aj)|maj|min|dim|aug|sus|add|M)?\d*(?:(?:maj|min|dim|aug|sus|add|m|M|[#b+\-º°]|\d|\/\d+|\((?:[#b+\-º°\d/,]|add|maj|min|dim|aug|sus|m|M)+\))*)(?:\/[A-G][#b]?)?$/;
+const CHORD_AUX_TOKEN_REGEX = /^(?:\|{1,2}|[-–—\/%]|N\.?C\.?|[↓↑•→]+|\.{3}|\(\d+x\)|\d+x|x\d+)$/i;
+
+function sanitizeCifraText(text) {
+    if (typeof text !== 'string') return '';
+    return text
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
+        .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+        .replace(/♯/g, '#')
+        .replace(/♭/g, 'b');
+}
+
+function stripOuterChordWrappers(token) {
+    let clean = token.replace(/^[\[*,.;:]+|[\]*,.;:]+$/g, '');
+    while (clean.startsWith('(') && clean.endsWith(')')) {
+        const inner = clean.slice(1, -1);
+        let depth = 0;
+        let balanced = true;
+        for (const ch of inner) {
+            if (ch === '(') depth++;
+            else if (ch === ')') depth--;
+            if (depth < 0) {
+                balanced = false;
+                break;
+            }
+        }
+        if (balanced && depth === 0) {
+            clean = inner;
+        } else {
+            break;
+        }
+    }
+    if (clean.startsWith('(') && !clean.includes(')')) {
+        clean = clean.slice(1);
+    }
+    if (clean.endsWith(')')) {
+        const opens = (clean.match(/\(/g) || []).length;
+        const closes = (clean.match(/\)/g) || []).length;
+        if (closes > opens) {
+            clean = clean.slice(0, -1);
+        }
+    }
+    return clean;
+}
+
+function isChordToken(rawToken) {
+    if (!rawToken) return false;
+    const clean = stripOuterChordWrappers(rawToken);
+    if (!clean) return false;
+    return CHORD_TOKEN_REGEX.test(clean);
+}
+
+function isChordAuxToken(rawToken) {
+    if (!rawToken) return false;
+    return CHORD_AUX_TOKEN_REGEX.test(rawToken);
+}
+
 function isChordLine(line) {
-    if (line.trim() === '') return false;
-    const tokens = line.trim().split(/\s+/);
-    const chordTokenRegex = /^[A-G][m#bM\d\/\(\)\+\-º°]*(dim|aug|sus)?[\d\(\)\+\-º°]*(\/[A-G][#b]?)?$/;
-    return tokens.every(token => chordTokenRegex.test(token));
+    const cleaned = sanitizeCifraText(line).trim();
+    if (cleaned === '') return false;
+    const tokens = cleaned.split(/\s+/);
+    const hasChord = tokens.some(isChordToken);
+    if (!hasChord) return false;
+    return tokens.every(token => isChordToken(token) || isChordAuxToken(token));
+}
+
+function highlightChordTokens(segment) {
+    return segment.replace(/(\S+)/g, token => (
+        isChordToken(token) ? `<span class="chord">${token}</span>` : token
+    ));
 }
 
 function formatCifraText(text) {
     if (!text) return '';
 
-    const lines = text
+    const lines = sanitizeCifraText(text)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -1121,18 +1210,23 @@ function formatCifraText(text) {
             flushBlock();
         } else {
             if (window.appMode !== 'letras') {
-                // Section tags formatting: [Intro], [Verso 1], [Refrão], [Intro] A D Bm E
+                // Section tags formatting: [Intro], [Verso 1], [Refrão], [Intro] A D Bm E, Intro: G D Em C
                 const sectionMatch = line.match(/^(\s*)(\[[^\]]+\])(\s*)$/);
                 const sectionWithChordsMatch = line.match(/^(\s*)(\[[^\]]+\])(\s+)(.*)$/);
+                const colonSectionMatch = line.match(/^(\s*)([A-Za-zÀ-ÿ0-9\s\-]{2,24}:)(\s+)(.*)$/);
 
                 if (sectionMatch) {
                     line = `${sectionMatch[1]}<span class="cifra-section-tag">${sectionMatch[2]}</span>${sectionMatch[3]}`;
                 } else if (sectionWithChordsMatch && isChordLine(sectionWithChordsMatch[4])) {
                     const tagPart = `<span class="cifra-section-tag">${sectionWithChordsMatch[2]}</span>`;
-                    const chordsPart = sectionWithChordsMatch[4].replace(/(\S+)/g, '<span class="chord">$1</span>');
+                    const chordsPart = highlightChordTokens(sectionWithChordsMatch[4]);
                     line = `${sectionWithChordsMatch[1]}${tagPart}${sectionWithChordsMatch[3]}${chordsPart}`;
+                } else if (colonSectionMatch && isChordLine(colonSectionMatch[4])) {
+                    const tagPart = `<span class="cifra-section-tag">${colonSectionMatch[2]}</span>`;
+                    const chordsPart = highlightChordTokens(colonSectionMatch[4]);
+                    line = `${colonSectionMatch[1]}${tagPart}${colonSectionMatch[3]}${chordsPart}`;
                 } else if (isChordLine(line)) {
-                    line = line.replace(/(\S+)/g, '<span class="chord">$1</span>');
+                    line = highlightChordTokens(line);
                 }
             }
             currentBlock.push(line);
@@ -1387,6 +1481,11 @@ window.openSong = function(song) {
         if (syncBtnContainer) syncBtnContainer.style.display = 'flex';
     } else {
         if (syncBtnContainer) syncBtnContainer.style.display = 'none';
+    }
+
+    const cifrasSyncBtnContainer = document.getElementById('cifras-sync-btn-container');
+    if (cifrasSyncBtnContainer) {
+        cifrasSyncBtnContainer.style.display = window.appMode === 'cifras' ? 'flex' : 'none';
     }
 
     const contentArea = document.getElementById('sv-content');
@@ -1648,6 +1747,16 @@ function hideAll() {
     if (widget) widget.style.display = 'none';
 }
 
+async function fetchWithTimeout(url, timeoutMs = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 window.performMagicFetch = async function() {
     const urlInput = document.getElementById('magic-url').value.trim();
     const msgDiv = document.getElementById('magic-msg');
@@ -1665,50 +1774,78 @@ window.performMagicFetch = async function() {
     btn.disabled = true;
     msgDiv.style.display = 'none';
 
+    const encodedUrl = encodeURIComponent(urlInput);
+    const proxyProviders = [
+        { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}` },
+        { name: 'CodeTabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodedUrl}` },
+        { name: 'CorsProxy', url: `https://corsproxy.io/?${encodedUrl}` }
+    ];
+
     try {
-        const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(urlInput)}`;
-        const response = await fetch(proxyUrl);
-        
-        if (!response.ok) {
-            throw new Error(`Erro no servidor proxy (${response.status})`);
-        }
-        
-        const htmlText = await response.text();
-        
+        let extracted = null;
+        let lastError = null;
         const parser = new DOMParser();
-        const doc = parser.parseFromString(htmlText, 'text/html');
-        
-        // Extração
-        const titleEl = doc.querySelector('h1.t1');
-        const artistEl = doc.querySelector('a.t3');
-        const tomEl = doc.querySelector('#cifra_tom a');
-        const preEl = doc.querySelector('pre');
-        
-        if (!preEl || !titleEl) {
-            throw new Error('Não foi possível encontrar a cifra na página.');
+
+        for (const provider of proxyProviders) {
+            try {
+                const response = await fetchWithTimeout(provider.url, 10000);
+                if (!response.ok) {
+                    lastError = new Error(`Proxy ${provider.name} retornou ${response.status}`);
+                    continue;
+                }
+
+                const htmlText = await response.text();
+                if (!htmlText || htmlText.length < 200) {
+                    lastError = new Error(`Resposta vazia do proxy ${provider.name}`);
+                    continue;
+                }
+
+                const doc = parser.parseFromString(htmlText, 'text/html');
+                const titleEl = doc.querySelector('h1.t1, h1[class*="title"], h1');
+                const artistEl = doc.querySelector('a.t3, h2.t3, [class*="artist"] a');
+                const tomEl = doc.querySelector('#cifra_tom a, [id*="tom"] a');
+                const preEl = doc.querySelector('.cifra_cnt pre, pre');
+
+                if (preEl && titleEl && preEl.textContent.trim().length > 0) {
+                    extracted = { titleEl, artistEl, tomEl, preEl };
+                    break;
+                }
+                lastError = new Error(`Cifra não encontrada via ${provider.name}`);
+            } catch (proxyErr) {
+                lastError = proxyErr;
+            }
         }
 
-        const songTitle = titleEl.textContent.trim() + (artistEl ? ` - ${artistEl.textContent.trim()}` : '');
-        const songTom = tomEl ? tomEl.textContent.trim() : '';
-        const songLyrics = preEl.textContent.trim();
+        if (!extracted) {
+            throw lastError || new Error('Não foi possível encontrar a cifra na página.');
+        }
+
+        const songTitle = extracted.titleEl.textContent.trim() + (extracted.artistEl ? ` - ${extracted.artistEl.textContent.trim()}` : '');
+        const songTom = extracted.tomEl ? sanitizeCifraText(extracted.tomEl.textContent).trim() : '';
+        const cleanLyrics = sanitizeCifraText(extracted.preEl.textContent)
+            .split('\n')
+            .map(l => l.trimEnd())
+            .join('\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
 
         // Preenchimento
         document.getElementById('m-title').value = songTitle;
         document.getElementById('m-transpose').value = songTom;
-        document.getElementById('m-lyrics').value = songLyrics;
+        document.getElementById('m-lyrics').value = cleanLyrics;
 
         msgDiv.textContent = 'Cifra importada com sucesso! Revise e clique em "Salvar Música".';
         msgDiv.className = 'msg msg-success';
         msgDiv.style.display = 'block';
         document.getElementById('magic-url').value = '';
     } catch (error) {
-        msgDiv.textContent = 'Erro ao puxar: ' + error.message;
+        msgDiv.textContent = `Não foi possível puxar automaticamente (${error.message}). Cole a cifra manualmente no campo abaixo.`;
         msgDiv.className = 'msg msg-error';
         msgDiv.style.display = 'block';
     } finally {
         btn.textContent = 'Puxar Cifra';
         btn.disabled = false;
-        setTimeout(() => msgDiv.style.display = 'none', 5000);
+        setTimeout(() => msgDiv.style.display = 'none', 6000);
     }
 };
 
@@ -1742,9 +1879,9 @@ document.getElementById('upload-form').addEventListener('submit', async (e) => {
     submitBtn.textContent = "Salvando...";
 
     const payload = {
-        title: document.getElementById('m-title').value,
-        transpose: document.getElementById('m-transpose').value,
-        lyrics: document.getElementById('m-lyrics').value
+        title: document.getElementById('m-title').value.trim(),
+        transpose: sanitizeCifraText(document.getElementById('m-transpose').value).trim(),
+        lyrics: sanitizeCifraText(document.getElementById('m-lyrics').value)
     };
 
     try {
@@ -2768,6 +2905,116 @@ function startListeningToLetrasSync() {
                 const song = songsData.find(s => s.id === data.songId);
                 if (song) {
                     window.showToast('📡 Sincronização', '🔥 Nova música recebida!');
+                    window.openSong(song);
+                }
+            }
+        }
+    });
+}
+
+// ==========================================
+// SINCRONIZAÇÃO AO VIVO NO MODO CIFRAS (BANDA)
+// ==========================================
+window.acceptCifrasSync = localStorage.getItem('acceptCifrasSync') !== 'false';
+
+window.updateCifrasSyncButtonsUI = function(showToast = false) {
+    const btnMobile = document.getElementById('btn-mobile-cifras-sync-toggle');
+    const btnDesktop = document.getElementById('btn-cifras-desktop-sync-toggle');
+
+    if (window.acceptCifrasSync) {
+        if (btnMobile) {
+            btnMobile.style.backgroundColor = 'var(--success-color)';
+            btnMobile.textContent = '📡 ON';
+        }
+        if (btnDesktop) {
+            btnDesktop.style.backgroundColor = 'var(--success-color)';
+            btnDesktop.textContent = '📡 Sincronia Banda: LIGADA';
+        }
+        if (showToast) window.showToast('📡 Sincronia Banda', 'Recebendo trocas de música ao vivo.');
+    } else {
+        if (btnMobile) {
+            btnMobile.style.backgroundColor = 'var(--error-color)';
+            btnMobile.textContent = '🚫 OFF';
+        }
+        if (btnDesktop) {
+            btnDesktop.style.backgroundColor = 'var(--error-color)';
+            btnDesktop.textContent = '🚫 Sincronia Banda: DESLIGADA';
+        }
+        if (showToast) window.showToast('🚫 Sincronia Banda', 'Trocas automáticas pausadas neste aparelho.');
+    }
+};
+
+window.toggleCifrasSync = function() {
+    window.acceptCifrasSync = !window.acceptCifrasSync;
+    localStorage.setItem('acceptCifrasSync', window.acceptCifrasSync);
+    window.updateCifrasSyncButtonsUI(true);
+};
+
+window.dispararParaBanda = async function() {
+    if (!currentActiveSongId || window.appMode !== 'cifras') return;
+    const song = songsData.find(s => s.id === currentActiveSongId);
+    try {
+        await setDoc(doc(db, "app_state", "cifras_sync"), {
+            songId: currentActiveSongId,
+            songTitle: song ? song.title : '',
+            senderId: clientSessionId,
+            timestamp: serverTimestamp()
+        });
+        window.showToast('📡 Banda Sincronizada', `Música "${song ? song.title : ''}" enviada para todos!`);
+    } catch (err) {
+        console.error("Erro ao sincronizar música para banda: ", err);
+        window.showToast('Erro', 'Falha ao enviar música para a banda.');
+    }
+};
+
+let lastCifrasSyncTimestamp = 0;
+let isFirstCifrasSync = true;
+function startListeningToCifrasSync() {
+    if (unsubCifrasSync) {
+        unsubCifrasSync();
+        unsubCifrasSync = null;
+    }
+    isFirstCifrasSync = true;
+
+    unsubCifrasSync = onSnapshot(doc(db, "app_state", "cifras_sync"), (docSnap) => {
+        if (!docSnap.exists() || window.appMode !== 'cifras') return;
+
+        const data = docSnap.data();
+        const docTime = data.timestamp ? data.timestamp.toMillis() : 0;
+
+        if (isFirstCifrasSync) {
+            isFirstCifrasSync = false;
+            lastCifrasSyncTimestamp = docTime;
+            if (!docTime || (Date.now() - docTime > 20 * 60 * 1000)) return;
+            if (!window.acceptCifrasSync || data.senderId === clientSessionId) return;
+
+            if (songsData.length === 0) {
+                pendingSyncSongId = data.songId;
+            } else {
+                const song = songsData.find(s => s.id === data.songId);
+                if (song && song.id !== currentActiveSongId) {
+                    window.showToast('📡 Sincronia Banda', `Música ativa: ${song.title}`);
+                    window.openSong(song);
+                }
+            }
+            return;
+        }
+
+        if (docTime > lastCifrasSyncTimestamp) {
+            lastCifrasSyncTimestamp = docTime;
+            if (data.senderId === clientSessionId) return;
+
+            if (!window.acceptCifrasSync) {
+                window.showToast('🚫 Sincronia Pausada', `Líder abriu: ${data.songTitle || 'nova música'}`);
+                return;
+            }
+
+            if (songsData.length === 0) {
+                pendingSyncSongId = data.songId;
+            } else {
+                const song = songsData.find(s => s.id === data.songId);
+                if (song && song.id !== currentActiveSongId) {
+                    window.showToast('📡 Sincronia Banda', `🎵 Abrindo: ${song.title}`);
                     window.openSong(song);
                 }
             }

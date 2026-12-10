@@ -97,6 +97,9 @@
                 <div id="teclado-sync-toggle-container" style="display: none; margin-bottom: 10px;">
                     <button class="btn" id="btn-desktop-sync-toggle" style="width: 100%; background-color: var(--success-color); color: white;" onclick="toggleTecladoSync()">📡 Sincronia: LIGADA</button>
                 </div>
+                <div id="cifras-sync-toggle-container" style="display: none; margin-bottom: 10px;">
+                    <button class="btn" id="btn-cifras-desktop-sync-toggle" style="width: 100%; background-color: var(--success-color); color: white;" onclick="window.toggleCifrasSync()">📡 Sincronia Banda: LIGADA</button>
+                </div>
                 <span id="admin-status-indicator" class="admin-status-text">Status: Carregando...</span>
                 <button class="btn" id="btn-admin-gate" style="width:100%" onclick="openAdminPanelDirectly()">logar para editar</button>
                 <button type="button" class="btn" id="btn-switch-mode" style="width:100%; margin-top: 8px; background: rgba(255,255,255,0.06); border: 1px solid var(--surface-border);" onclick="window.openModeSelectionModal()">🔄 Trocar Modo (Cifras/Letras)</button>
@@ -115,6 +118,7 @@
                 </a>
                 <button class="btn btn-accent" id="btn-mobile-disparo" style="display: none; padding: 4px 10px; font-size: 0.8rem;" onclick="toggleMobileDisparo()">🚀 Disparo</button>
                 <button class="btn" id="btn-mobile-sync-toggle" style="display: none; padding: 4px 10px; font-size: 0.8rem; background-color: var(--success-color); color: white;" onclick="toggleTecladoSync()">📡 ON</button>
+                <button class="btn" id="btn-mobile-cifras-sync-toggle" style="display: none; padding: 4px 10px; font-size: 0.8rem; background-color: var(--success-color); color: white;" onclick="window.toggleCifrasSync()" title="Sincronia ao vivo com a banda">📡 ON</button>
                 <button class="hamburger-btn" id="btn-mobile-setlist" style="margin-left: 6px; margin-right: 0;" onclick="toggleMobileSetlist()">⚡</button>
             </div>
 
@@ -244,6 +248,9 @@
                             </div>
                             <div class="tool-group" id="sync-btn-container" style="display: none;">
                                 <button class="btn btn-accent" onclick="window.dispararParaTeclado()" style="padding: 6px 12px; margin: 0; font-weight: bold; border-radius: 8px;">▶️ Mandar pro Teclado</button>
+                            </div>
+                            <div class="tool-group" id="cifras-sync-btn-container" style="display: none;">
+                                <button class="btn btn-accent" id="btn-disparar-banda" onclick="window.dispararParaBanda()" style="padding: 6px 12px; margin: 0; font-weight: bold; border-radius: 8px;" title="Abrir esta cifra nos dispositivos da banda conectados no Modo Cifras">📡 Mandar pra Banda</button>
                             </div>
                         </div>
 
