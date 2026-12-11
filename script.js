@@ -3651,3 +3651,18 @@ document.addEventListener('keydown', (e) => {
         window.toggleFocusMode();
     }
 });
+
+// =======================================================
+// SKELETON LOADING HELPER PARA LISTAS
+// =======================================================
+window.renderSkeletonList = function(containerOrId, count = 6) {
+    const el = typeof containerOrId === 'string' ? document.getElementById(containerOrId) : containerOrId;
+    if (!el) return;
+    let html = '<div class="cifra-skeleton-list" aria-hidden="true">';
+    for (let i = 0; i < count; i++) {
+        const w = 78 + ((i * 11) % 20);
+        html += `<div class="cifra-skeleton-item" style="width:${w}%"></div>`;
+    }
+    html += '</div>';
+    el.innerHTML = html;
+};
