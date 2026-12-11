@@ -3688,7 +3688,7 @@ window.renderSkeletonList = function(containerOrId, count = 6) {
 // ESTÚDIO DE IMPRESSÃO DE LETRAS (MODO LETRAS)
 // =======================================================
 const lyricsPrintState = {
-    layout: 'full-landscape', // 'full-portrait' | 'full-landscape' | 'half-horizontal' | 'half-horizontal-2x'
+    layout: 'full-landscape', // 'full-portrait' | 'full-landscape' | 'half-horizontal' | 'half-horizontal-2x' | 'half-horizontal-other'
     columns: 1,
     fontSize: 13,
     lineHeight: 1.25,
@@ -3697,6 +3697,7 @@ const lyricsPrintState = {
     boldAll: false,
     uppercase: false,
     showCutLine: true,
+    secondSongId: null,
     listenersBound: false
 };
 
@@ -3739,19 +3740,77 @@ function buildLyricsPrintBlocksHtml(rawLyrics) {
     return blocks.map(b => `<div class="lp-block">${b}</div>`).join('');
 }
 
+function getSecondSongObj() {
+    if (!Array.isArray(songsData) || songsData.length === 0) return currentActiveSong;
+    return songsData.find(s => s.id === lyricsPrintState.secondSongId) || currentActiveSong;
+}
+
+function populateLyricsPrintSecondSongSelect() {
+    const select = document.getElementById('lp-second-song-select');
+    if (!select) return;
+
+    const list = Array.isArray(songsData) ? [...songsData] : [];
+    list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'pt-BR'));
+
+    // Escolhe por padrão a próxima música do Acesso Rápido, ou outra música diferente da atual
+    if (!lyricsPrintState.secondSongId || !list.some(s => s.id === lyricsPrintState.secondSongId)) {
+        let defaultId = null;
+        if (Array.isArray(setlistIds) && setlistIds.length > 1 && currentActiveSongId) {
+            const idx = setlistIds.indexOf(currentActiveSongId);
+            if (idx !== -1 && idx + 1 < setlistIds.length) {
+                defaultId = setlistIds[idx + 1];
+            } else if (idx > 0) {
+                defaultId = setlistIds[0];
+            }
+        }
+        if (!defaultId) {
+            const other = list.find(s => s.id !== currentActiveSongId);
+            defaultId = other ? other.id : currentActiveSongId;
+        }
+        lyricsPrintState.secondSongId = defaultId;
+    }
+
+    select.innerHTML = '';
+    list.forEach(song => {
+        const opt = document.createElement('option');
+        opt.value = song.id;
+        opt.textContent = song.title || 'Sem título';
+        if (song.id === lyricsPrintState.secondSongId) opt.selected = true;
+        select.appendChild(opt);
+    });
+}
+
+function renderLyricsPrintSecondSong() {
+    const song = getSecondSongObj();
+    const titleDst = document.getElementById('lp-sheet-title-copy');
+    const bodyDst = document.getElementById('lp-sheet-body-copy');
+    if (!song) return;
+    if (titleDst) titleDst.textContent = song.title || 'Sem título';
+    if (bodyDst) bodyDst.innerHTML = buildLyricsPrintBlocksHtml(song.lyrics);
+}
+
 function syncLyricsPrintSecondary() {
-    if (lyricsPrintState.layout !== 'half-horizontal-2x') return;
     const titleSrc = document.getElementById('lp-sheet-title');
     const bodySrc = document.getElementById('lp-sheet-body');
     const titleDst = document.getElementById('lp-sheet-title-copy');
     const bodyDst = document.getElementById('lp-sheet-body-copy');
-    if (titleSrc && titleDst) {
-        titleDst.innerHTML = titleSrc.innerHTML;
-        titleDst.style.display = titleSrc.style.display;
-    }
-    if (bodySrc && bodyDst) {
-        bodyDst.innerHTML = bodySrc.innerHTML;
-        bodyDst.className = bodySrc.className;
+
+    if (lyricsPrintState.layout === 'half-horizontal-2x') {
+        if (titleSrc && titleDst) {
+            titleDst.innerHTML = titleSrc.innerHTML;
+            titleDst.style.display = titleSrc.style.display;
+        }
+        if (bodySrc && bodyDst) {
+            bodyDst.innerHTML = bodySrc.innerHTML;
+            bodyDst.className = bodySrc.className;
+        }
+    } else if (lyricsPrintState.layout === 'half-horizontal-other') {
+        if (titleSrc && titleDst) {
+            titleDst.style.display = titleSrc.style.display;
+        }
+        if (bodySrc && bodyDst) {
+            bodyDst.className = bodySrc.className;
+        }
     }
 }
 
@@ -3778,13 +3837,17 @@ function scaleLyricsPrintPreview() {
 
 function checkLyricsPrintFit() {
     const body = document.getElementById('lp-sheet-body');
+    const bodyCopy = document.getElementById('lp-sheet-body-copy');
+    const secondarySlot = document.getElementById('lp-slot-secondary');
     const badge = document.getElementById('lp-fit-status');
     if (!body || !badge) return;
 
-    const overflowsH = body.scrollHeight > body.clientHeight + 2;
-    const overflowsW = body.scrollWidth > body.clientWidth + 2;
+    let overflows = (body.scrollHeight > body.clientHeight + 2) || (body.scrollWidth > body.clientWidth + 2);
+    if (!overflows && secondarySlot && secondarySlot.style.display !== 'none' && bodyCopy) {
+        overflows = (bodyCopy.scrollHeight > bodyCopy.clientHeight + 2) || (bodyCopy.scrollWidth > bodyCopy.clientWidth + 2);
+    }
 
-    if (overflowsH || overflowsW) {
+    if (overflows) {
         badge.className = 'lp-fit-badge warn';
         badge.textContent = '⚠️ Ultrapassou o limite da folha';
     } else {
@@ -3797,11 +3860,20 @@ function applyLyricsPrintStyles() {
     const paper = document.getElementById('lp-paper');
     const titleEl = document.getElementById('lp-sheet-title');
     const bodyEl = document.getElementById('lp-sheet-body');
+    const titleCopy = document.getElementById('lp-sheet-title-copy');
+    const bodyCopy = document.getElementById('lp-sheet-body-copy');
     const secondarySlot = document.getElementById('lp-slot-secondary');
+    const secondSongGroup = document.getElementById('lp-second-song-group');
     const cutlineWrap = document.getElementById('lp-opt-cutline-wrap');
     if (!paper || !titleEl || !bodyEl) return;
 
-    const isHalf = lyricsPrintState.layout === 'half-horizontal' || lyricsPrintState.layout === 'half-horizontal-2x';
+    const isHalf = lyricsPrintState.layout === 'half-horizontal'
+        || lyricsPrintState.layout === 'half-horizontal-2x'
+        || lyricsPrintState.layout === 'half-horizontal-other';
+    const hasSecondary = lyricsPrintState.layout === 'half-horizontal-2x'
+        || lyricsPrintState.layout === 'half-horizontal-other';
+    const isOtherSong = lyricsPrintState.layout === 'half-horizontal-other';
+
     paper.className = `lp-paper layout-${lyricsPrintState.layout}`
         + (lyricsPrintState.boldAll ? ' lp-is-bold' : '')
         + (lyricsPrintState.uppercase ? ' lp-is-upper' : '')
@@ -3815,7 +3887,18 @@ function applyLyricsPrintStyles() {
     bodyEl.classList.toggle('two-columns', lyricsPrintState.columns === 2);
 
     if (secondarySlot) {
-        secondarySlot.style.display = lyricsPrintState.layout === 'half-horizontal-2x' ? 'flex' : 'none';
+        secondarySlot.style.display = hasSecondary ? 'flex' : 'none';
+    }
+    if (secondSongGroup) {
+        secondSongGroup.style.display = isOtherSong ? 'flex' : 'none';
+    }
+    if (titleCopy) {
+        titleCopy.setAttribute('contenteditable', isOtherSong ? 'true' : 'false');
+        titleCopy.setAttribute('spellcheck', 'false');
+    }
+    if (bodyCopy) {
+        bodyCopy.setAttribute('contenteditable', isOtherSong ? 'true' : 'false');
+        bodyCopy.setAttribute('spellcheck', 'false');
     }
     if (cutlineWrap) {
         cutlineWrap.style.display = isHalf ? 'flex' : 'none';
@@ -3862,6 +3945,9 @@ window.openLyricsPrintModal = function() {
     lyricsPrintState.boldAll = false;
     lyricsPrintState.uppercase = false;
     lyricsPrintState.showCutLine = true;
+    lyricsPrintState.secondSongId = null;
+
+    populateLyricsPrintSecondSongSelect();
 
     const optTitle = document.getElementById('lp-opt-title');
     const optBold = document.getElementById('lp-opt-bold');
@@ -3874,16 +3960,23 @@ window.openLyricsPrintModal = function() {
 
     const titleEl = document.getElementById('lp-sheet-title');
     const bodyEl = document.getElementById('lp-sheet-body');
+    const titleCopy = document.getElementById('lp-sheet-title-copy');
+    const bodyCopy = document.getElementById('lp-sheet-body-copy');
     if (titleEl) titleEl.textContent = currentActiveSong.title || 'Sem título';
     if (bodyEl) bodyEl.innerHTML = buildLyricsPrintBlocksHtml(currentActiveSong.lyrics);
 
     if (!lyricsPrintState.listenersBound) {
-        const onEdit = () => {
+        const onEditPrimary = () => {
             syncLyricsPrintSecondary();
             checkLyricsPrintFit();
         };
-        titleEl?.addEventListener('input', onEdit);
-        bodyEl?.addEventListener('input', onEdit);
+        const onEditSecondary = () => {
+            checkLyricsPrintFit();
+        };
+        titleEl?.addEventListener('input', onEditPrimary);
+        bodyEl?.addEventListener('input', onEditPrimary);
+        titleCopy?.addEventListener('input', onEditSecondary);
+        bodyCopy?.addEventListener('input', onEditSecondary);
         window.addEventListener('resize', () => {
             if (modal.style.display !== 'none') scaleLyricsPrintPreview();
         });
@@ -3905,12 +3998,26 @@ window.restoreLyricsPrintOriginal = function() {
     const bodyEl = document.getElementById('lp-sheet-body');
     if (titleEl) titleEl.textContent = currentActiveSong.title || 'Sem título';
     if (bodyEl) bodyEl.innerHTML = buildLyricsPrintBlocksHtml(currentActiveSong.lyrics);
+    if (lyricsPrintState.layout === 'half-horizontal-other') {
+        renderLyricsPrintSecondSong();
+    }
     syncLyricsPrintSecondary();
     checkLyricsPrintFit();
 };
 
 window.setLyricsPrintLayout = function(layout) {
+    const prevLayout = lyricsPrintState.layout;
     lyricsPrintState.layout = layout;
+    if (layout === 'half-horizontal-other' && prevLayout !== 'half-horizontal-other') {
+        populateLyricsPrintSecondSongSelect();
+        renderLyricsPrintSecondSong();
+    }
+    applyLyricsPrintStyles();
+};
+
+window.setLyricsPrintSecondSong = function(songId) {
+    lyricsPrintState.secondSongId = songId;
+    renderLyricsPrintSecondSong();
     applyLyricsPrintStyles();
 };
 
@@ -3950,12 +4057,18 @@ window.updateLyricsPrintOptions = function() {
 window.autoFitLyricsPrint = function() {
     const paper = document.getElementById('lp-paper');
     const body = document.getElementById('lp-sheet-body');
+    const bodyCopy = document.getElementById('lp-sheet-body-copy');
+    const secondarySlot = document.getElementById('lp-slot-secondary');
     if (!paper || !body) return;
 
+    const checkSecondary = secondarySlot && secondarySlot.style.display !== 'none' && bodyCopy;
     let size = 22;
     while (size >= 8) {
         paper.style.setProperty('--lp-font-size', `${size}pt`);
-        const fits = body.scrollHeight <= body.clientHeight + 2 && body.scrollWidth <= body.clientWidth + 2;
+        let fits = body.scrollHeight <= body.clientHeight + 2 && body.scrollWidth <= body.clientWidth + 2;
+        if (fits && checkSecondary) {
+            fits = bodyCopy.scrollHeight <= bodyCopy.clientHeight + 2 && bodyCopy.scrollWidth <= bodyCopy.clientWidth + 2;
+        }
         if (fits) break;
         size -= 0.5;
     }
@@ -3965,16 +4078,20 @@ window.autoFitLyricsPrint = function() {
 
 function selectBlockIfCollapsed() {
     const sel = window.getSelection();
-    const slot = document.getElementById('lp-slot-primary');
-    if (!sel || !slot || sel.rangeCount === 0) return false;
+    const slotPrimary = document.getElementById('lp-slot-primary');
+    const slotSecondary = document.getElementById('lp-slot-secondary');
+    if (!sel || !slotPrimary || sel.rangeCount === 0) return false;
 
     const anchorNode = sel.anchorNode;
-    if (!slot.contains(anchorNode)) return false;
+    const inPrimary = slotPrimary.contains(anchorNode);
+    const inSecondary = lyricsPrintState.layout === 'half-horizontal-other' && slotSecondary && slotSecondary.contains(anchorNode);
+    const activeSlot = inPrimary ? slotPrimary : (inSecondary ? slotSecondary : null);
+    if (!activeSlot) return false;
 
     if (sel.isCollapsed) {
         const el = anchorNode.nodeType === 3 ? anchorNode.parentElement : anchorNode;
         const block = el?.closest('.lp-block, .lp-sheet-title');
-        if (block && slot.contains(block)) {
+        if (block && activeSlot.contains(block)) {
             const range = document.createRange();
             range.selectNodeContents(block);
             sel.removeAllRanges();
@@ -4022,9 +4139,9 @@ window.applyLyricsPrintFormat = function(command) {
     checkLyricsPrintFit();
 };
 
-window.clearLyricsPrintColors = function() {
-    const titleEl = document.getElementById('lp-sheet-title');
-    const bodyEl = document.getElementById('lp-sheet-body');
+function clearSlotColors(titleId, bodyId) {
+    const titleEl = document.getElementById(titleId);
+    const bodyEl = document.getElementById(bodyId);
     if (titleEl) {
         titleEl.textContent = titleEl.innerText;
     }
@@ -4038,6 +4155,13 @@ window.clearLyricsPrintColors = function() {
         } else {
             bodyEl.textContent = bodyEl.innerText;
         }
+    }
+}
+
+window.clearLyricsPrintColors = function() {
+    clearSlotColors('lp-sheet-title', 'lp-sheet-body');
+    if (lyricsPrintState.layout === 'half-horizontal-other') {
+        clearSlotColors('lp-sheet-title-copy', 'lp-sheet-body-copy');
     }
     syncLyricsPrintSecondary();
     checkLyricsPrintFit();

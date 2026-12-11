@@ -555,7 +555,13 @@
                         <button type="button" class="lp-seg-btn active" data-lp-layout="full-landscape" onclick="window.setLyricsPrintLayout('full-landscape')">📄 Inteira (Deitada)</button>
                         <button type="button" class="lp-seg-btn" data-lp-layout="half-horizontal" onclick="window.setLyricsPrintLayout('half-horizontal')">✂️ 1/2 Folha Horiz.</button>
                         <button type="button" class="lp-seg-btn" data-lp-layout="half-horizontal-2x" onclick="window.setLyricsPrintLayout('half-horizontal-2x')">✂️ 2x Meia Horiz.</button>
+                        <button type="button" class="lp-seg-btn lp-seg-span2" data-lp-layout="half-horizontal-other" onclick="window.setLyricsPrintLayout('half-horizontal-other')">🎵 2 Músicas (Lado a Lado)</button>
                     </div>
+                </div>
+
+                <div class="lp-control-group" id="lp-second-song-group" style="display: none;">
+                    <label class="lp-label">Música do Lado Direito</label>
+                    <select id="lp-second-song-select" class="lp-select" onchange="window.setLyricsPrintSecondSong(this.value)"></select>
                 </div>
 
                 <div class="lp-control-group">
