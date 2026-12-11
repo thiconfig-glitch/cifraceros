@@ -4,7 +4,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
 import Fuse from "./vendor/fuse.esm.js";
 import Sortable from "./vendor/sortable.esm.js";
 
-const APP_VERSION = '1.19.28';
+const APP_VERSION = '1.19.29';
 const firebaseConfig = {
     apiKey: "AIzaSyBrcWWcFJiiGDNwmtHfC06on07yjV01Xvo",
     authDomain: "cifraceros.firebaseapp.com",

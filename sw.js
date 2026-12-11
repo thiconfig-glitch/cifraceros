@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cifraceros-v1.19.28';
+const CACHE_NAME = 'cifraceros-v1.19.29';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
