@@ -3688,11 +3688,11 @@ window.renderSkeletonList = function(containerOrId, count = 6) {
 // ESTÚDIO DE IMPRESSÃO DE LETRAS (MODO LETRAS)
 // =======================================================
 const lyricsPrintState = {
-    layout: 'full-portrait', // 'full-portrait' | 'full-landscape' | 'half-horizontal' | 'half-horizontal-2x'
+    layout: 'full-landscape', // 'full-portrait' | 'full-landscape' | 'half-horizontal' | 'half-horizontal-2x'
     columns: 1,
     fontSize: 13,
-    lineHeight: 1.5,
-    margin: 12,
+    lineHeight: 1.25,
+    margin: 6,
     showTitle: true,
     boldAll: false,
     uppercase: false,
@@ -3853,11 +3853,11 @@ window.openLyricsPrintModal = function() {
     if (!modal) return;
 
     // Sempre inicia limpo (sem salvar cores ou edições anteriores)
-    lyricsPrintState.layout = 'full-portrait';
+    lyricsPrintState.layout = 'full-landscape';
     lyricsPrintState.columns = 1;
     lyricsPrintState.fontSize = 13;
-    lyricsPrintState.lineHeight = 1.5;
-    lyricsPrintState.margin = 12;
+    lyricsPrintState.lineHeight = 1.25;
+    lyricsPrintState.margin = 6;
     lyricsPrintState.showTitle = true;
     lyricsPrintState.boldAll = false;
     lyricsPrintState.uppercase = false;
