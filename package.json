@@ -1,6 +1,6 @@
 {
   "name": "cifraceros",
-  "version": "1.19.26",
+  "version": "1.19.27",
   "description": "CifrasCeros - Aplicativo de Cifras e Letras em Tempo Real",
   "main": "index.html",
   "scripts": {
