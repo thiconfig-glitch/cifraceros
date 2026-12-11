@@ -3496,6 +3496,29 @@ async function checkForApkUpdate() {
 
 if (isNativePlatform) {
     setTimeout(() => { checkForApkUpdate(); }, 3000);
+
+    let lastApkCheckAt = 0;
+    const triggerSafeApkCheck = () => {
+        const now = Date.now();
+        if (now - lastApkCheckAt < 30000) return;
+        lastApkCheckAt = now;
+        checkForApkUpdate();
+    };
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            triggerSafeApkCheck();
+        }
+    });
+
+    try {
+        const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (capApp && typeof capApp.addListener === 'function') {
+            capApp.addListener('appStateChange', ({ isActive }) => {
+                if (isActive) triggerSafeApkCheck();
+            });
+        }
+    } catch (_) {}
 }
 
 // =======================================================

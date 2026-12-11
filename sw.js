@@ -44,10 +44,11 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Ignora chamadas ao Firestore, Firebase e downloads de arquivos .apk
+  // Ignora chamadas ao Firestore, Firebase, version.json e downloads de arquivos .apk
   if (
     event.request.url.includes('firestore.googleapis.com') || 
     event.request.url.includes('firebase') ||
+    event.request.url.includes('version.json') ||
     event.request.url.includes('.apk')
   ) {
     return;
