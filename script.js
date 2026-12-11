@@ -506,6 +506,8 @@ function finalizeAppModeSelection(mode) {
         
         if (btnFloatingChat) btnFloatingChat.style.display = 'flex';
         if (svChatContainer) svChatContainer.style.display = 'flex';
+        const svPrintContainer = document.getElementById('sv-print-btn-container');
+        if (svPrintContainer) svPrintContainer.style.display = 'flex';
         if (chatRoleIndicator) {
             chatRoleIndicator.textContent = window.letrasRole === 'teclado' ? '🎹 Teclado' : '🗣️ Bolha';
         }
@@ -555,6 +557,8 @@ function finalizeAppModeSelection(mode) {
         if (chatPopup) chatPopup.style.display = 'none';
         if (btnFloatingChat) btnFloatingChat.style.display = 'none';
         if (svChatContainer) svChatContainer.style.display = 'none';
+        const svPrintContainer = document.getElementById('sv-print-btn-container');
+        if (svPrintContainer) svPrintContainer.style.display = 'none';
 
         const syncContainer = document.getElementById('teclado-sync-toggle-container');
         const btnSyncMobile = document.getElementById('btn-mobile-sync-toggle');
@@ -1656,6 +1660,11 @@ window.openSong = function(song) {
     const cifrasSyncBtnContainer = document.getElementById('cifras-sync-btn-container');
     if (cifrasSyncBtnContainer) {
         cifrasSyncBtnContainer.style.display = window.appMode === 'cifras' ? 'flex' : 'none';
+    }
+
+    const svPrintContainer = document.getElementById('sv-print-btn-container');
+    if (svPrintContainer) {
+        svPrintContainer.style.display = window.appMode === 'letras' ? 'flex' : 'none';
     }
 
     const contentArea = document.getElementById('sv-content');
@@ -3601,6 +3610,14 @@ window.navigateSetlist = function(direction) {
 
 // Atalhos de Teclado e Pedal Bluetooth (PageDown / PageUp / Space / etc.)
 document.addEventListener('keydown', (e) => {
+    const lpModal = document.getElementById('lyrics-print-modal');
+    if (lpModal && lpModal.style.display !== 'none') {
+        if (e.key === 'Escape') {
+            window.closeLyricsPrintModal();
+        }
+        return;
+    }
+
     const activeEl = document.activeElement;
     if (activeEl && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) || activeEl.isContentEditable)) {
         return;
@@ -3665,4 +3682,388 @@ window.renderSkeletonList = function(containerOrId, count = 6) {
     }
     html += '</div>';
     el.innerHTML = html;
+};
+
+// =======================================================
+// ESTÚDIO DE IMPRESSÃO DE LETRAS (MODO LETRAS)
+// =======================================================
+const lyricsPrintState = {
+    layout: 'full-portrait', // 'full-portrait' | 'full-landscape' | 'half-horizontal' | 'half-horizontal-2x'
+    columns: 1,
+    fontSize: 13,
+    lineHeight: 1.5,
+    margin: 12,
+    showTitle: true,
+    boldAll: false,
+    uppercase: false,
+    showCutLine: true,
+    listenersBound: false
+};
+
+function escapePrintHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function buildLyricsPrintBlocksHtml(rawLyrics) {
+    const clean = sanitizeCifraText(rawLyrics || '');
+    const lines = clean.split('\n');
+    const blocks = [];
+    let current = [];
+
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (/^(\-{3,}|\={3,}|\[coluna\]|\[col\]|\[quebra\]|\[quebra-coluna\])$/i.test(trimmed)) {
+            if (current.length) {
+                blocks.push(current.join('\n'));
+                current = [];
+            }
+        } else if (trimmed === '') {
+            if (current.length) {
+                blocks.push(current.join('\n'));
+                current = [];
+            }
+        } else {
+            current.push(escapePrintHtml(line));
+        }
+    }
+    if (current.length) {
+        blocks.push(current.join('\n'));
+    }
+
+    if (!blocks.length) {
+        return `<div class="lp-block">${escapePrintHtml(clean)}</div>`;
+    }
+    return blocks.map(b => `<div class="lp-block">${b}</div>`).join('');
+}
+
+function syncLyricsPrintSecondary() {
+    if (lyricsPrintState.layout !== 'half-horizontal-2x') return;
+    const titleSrc = document.getElementById('lp-sheet-title');
+    const bodySrc = document.getElementById('lp-sheet-body');
+    const titleDst = document.getElementById('lp-sheet-title-copy');
+    const bodyDst = document.getElementById('lp-sheet-body-copy');
+    if (titleSrc && titleDst) {
+        titleDst.innerHTML = titleSrc.innerHTML;
+        titleDst.style.display = titleSrc.style.display;
+    }
+    if (bodySrc && bodyDst) {
+        bodyDst.innerHTML = bodySrc.innerHTML;
+        bodyDst.className = bodySrc.className;
+    }
+}
+
+function scaleLyricsPrintPreview() {
+    const stage = document.getElementById('lp-stage');
+    const wrapper = document.getElementById('lp-paper-wrapper');
+    const paper = document.getElementById('lp-paper');
+    if (!stage || !wrapper || !paper) return;
+
+    wrapper.style.transform = 'none';
+    wrapper.style.width = '';
+    wrapper.style.height = '';
+
+    const availW = Math.max(240, stage.clientWidth - 36);
+    const paperW = paper.offsetWidth;
+    const paperH = paper.offsetHeight;
+    if (!paperW || !paperH) return;
+
+    const scale = Math.min(1, availW / paperW);
+    wrapper.style.transform = `scale(${scale.toFixed(4)})`;
+    wrapper.style.width = `${paperW}px`;
+    wrapper.style.height = `${Math.round(paperH * scale)}px`;
+}
+
+function checkLyricsPrintFit() {
+    const body = document.getElementById('lp-sheet-body');
+    const badge = document.getElementById('lp-fit-status');
+    if (!body || !badge) return;
+
+    const overflowsH = body.scrollHeight > body.clientHeight + 2;
+    const overflowsW = body.scrollWidth > body.clientWidth + 2;
+
+    if (overflowsH || overflowsW) {
+        badge.className = 'lp-fit-badge warn';
+        badge.textContent = '⚠️ Ultrapassou o limite da folha';
+    } else {
+        badge.className = 'lp-fit-badge ok';
+        badge.textContent = '✓ Cabe na folha';
+    }
+}
+
+function applyLyricsPrintStyles() {
+    const paper = document.getElementById('lp-paper');
+    const titleEl = document.getElementById('lp-sheet-title');
+    const bodyEl = document.getElementById('lp-sheet-body');
+    const secondarySlot = document.getElementById('lp-slot-secondary');
+    const cutlineWrap = document.getElementById('lp-opt-cutline-wrap');
+    if (!paper || !titleEl || !bodyEl) return;
+
+    const isHalf = lyricsPrintState.layout === 'half-horizontal' || lyricsPrintState.layout === 'half-horizontal-2x';
+    paper.className = `lp-paper layout-${lyricsPrintState.layout}`
+        + (lyricsPrintState.boldAll ? ' lp-is-bold' : '')
+        + (lyricsPrintState.uppercase ? ' lp-is-upper' : '')
+        + (isHalf && lyricsPrintState.showCutLine ? ' show-cutline' : '');
+
+    paper.style.setProperty('--lp-margin', `${lyricsPrintState.margin}mm`);
+    paper.style.setProperty('--lp-font-size', `${lyricsPrintState.fontSize}pt`);
+    paper.style.setProperty('--lp-line-height', `${lyricsPrintState.lineHeight}`);
+
+    titleEl.style.display = lyricsPrintState.showTitle ? 'block' : 'none';
+    bodyEl.classList.toggle('two-columns', lyricsPrintState.columns === 2);
+
+    if (secondarySlot) {
+        secondarySlot.style.display = lyricsPrintState.layout === 'half-horizontal-2x' ? 'flex' : 'none';
+    }
+    if (cutlineWrap) {
+        cutlineWrap.style.display = isHalf ? 'flex' : 'none';
+    }
+
+    // Sync control buttons
+    document.querySelectorAll('[data-lp-layout]').forEach(b => {
+        b.classList.toggle('active', b.dataset.lpLayout === lyricsPrintState.layout);
+    });
+    document.querySelectorAll('[data-lp-cols]').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.lpCols) === lyricsPrintState.columns);
+    });
+    document.querySelectorAll('[data-lp-lh]').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.lpLh) === lyricsPrintState.lineHeight);
+    });
+    document.querySelectorAll('[data-lp-margin]').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.lpMargin) === lyricsPrintState.margin);
+    });
+
+    const fontRange = document.getElementById('lp-font-range');
+    const fontVal = document.getElementById('lp-font-val');
+    if (fontRange) fontRange.value = lyricsPrintState.fontSize;
+    if (fontVal) fontVal.textContent = `${lyricsPrintState.fontSize}pt`;
+
+    syncLyricsPrintSecondary();
+    requestAnimationFrame(() => {
+        scaleLyricsPrintPreview();
+        checkLyricsPrintFit();
+    });
+}
+
+window.openLyricsPrintModal = function() {
+    if (!currentActiveSong || window.appMode !== 'letras') return;
+    const modal = document.getElementById('lyrics-print-modal');
+    if (!modal) return;
+
+    // Sempre inicia limpo (sem salvar cores ou edições anteriores)
+    lyricsPrintState.layout = 'full-portrait';
+    lyricsPrintState.columns = 1;
+    lyricsPrintState.fontSize = 13;
+    lyricsPrintState.lineHeight = 1.5;
+    lyricsPrintState.margin = 12;
+    lyricsPrintState.showTitle = true;
+    lyricsPrintState.boldAll = false;
+    lyricsPrintState.uppercase = false;
+    lyricsPrintState.showCutLine = true;
+
+    const optTitle = document.getElementById('lp-opt-title');
+    const optBold = document.getElementById('lp-opt-bold');
+    const optUpper = document.getElementById('lp-opt-upper');
+    const optCut = document.getElementById('lp-opt-cutline');
+    if (optTitle) optTitle.checked = true;
+    if (optBold) optBold.checked = false;
+    if (optUpper) optUpper.checked = false;
+    if (optCut) optCut.checked = true;
+
+    const titleEl = document.getElementById('lp-sheet-title');
+    const bodyEl = document.getElementById('lp-sheet-body');
+    if (titleEl) titleEl.textContent = currentActiveSong.title || 'Sem título';
+    if (bodyEl) bodyEl.innerHTML = buildLyricsPrintBlocksHtml(currentActiveSong.lyrics);
+
+    if (!lyricsPrintState.listenersBound) {
+        const onEdit = () => {
+            syncLyricsPrintSecondary();
+            checkLyricsPrintFit();
+        };
+        titleEl?.addEventListener('input', onEdit);
+        bodyEl?.addEventListener('input', onEdit);
+        window.addEventListener('resize', () => {
+            if (modal.style.display !== 'none') scaleLyricsPrintPreview();
+        });
+        lyricsPrintState.listenersBound = true;
+    }
+
+    modal.style.display = 'flex';
+    applyLyricsPrintStyles();
+};
+
+window.closeLyricsPrintModal = function() {
+    const modal = document.getElementById('lyrics-print-modal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.restoreLyricsPrintOriginal = function() {
+    if (!currentActiveSong) return;
+    const titleEl = document.getElementById('lp-sheet-title');
+    const bodyEl = document.getElementById('lp-sheet-body');
+    if (titleEl) titleEl.textContent = currentActiveSong.title || 'Sem título';
+    if (bodyEl) bodyEl.innerHTML = buildLyricsPrintBlocksHtml(currentActiveSong.lyrics);
+    syncLyricsPrintSecondary();
+    checkLyricsPrintFit();
+};
+
+window.setLyricsPrintLayout = function(layout) {
+    lyricsPrintState.layout = layout;
+    applyLyricsPrintStyles();
+};
+
+window.setLyricsPrintColumns = function(cols) {
+    lyricsPrintState.columns = Number(cols) === 2 ? 2 : 1;
+    applyLyricsPrintStyles();
+};
+
+window.setLyricsPrintFont = function(val) {
+    const parsed = Math.max(8, Math.min(24, parseFloat(val) || 13));
+    lyricsPrintState.fontSize = parsed;
+    applyLyricsPrintStyles();
+};
+
+window.adjustLyricsPrintFont = function(delta) {
+    window.setLyricsPrintFont(lyricsPrintState.fontSize + delta);
+};
+
+window.setLyricsPrintLineHeight = function(lh) {
+    lyricsPrintState.lineHeight = parseFloat(lh) || 1.5;
+    applyLyricsPrintStyles();
+};
+
+window.setLyricsPrintMargin = function(mm) {
+    lyricsPrintState.margin = parseInt(mm, 10) || 12;
+    applyLyricsPrintStyles();
+};
+
+window.updateLyricsPrintOptions = function() {
+    lyricsPrintState.showTitle = !!document.getElementById('lp-opt-title')?.checked;
+    lyricsPrintState.boldAll = !!document.getElementById('lp-opt-bold')?.checked;
+    lyricsPrintState.uppercase = !!document.getElementById('lp-opt-upper')?.checked;
+    lyricsPrintState.showCutLine = !!document.getElementById('lp-opt-cutline')?.checked;
+    applyLyricsPrintStyles();
+};
+
+window.autoFitLyricsPrint = function() {
+    const paper = document.getElementById('lp-paper');
+    const body = document.getElementById('lp-sheet-body');
+    if (!paper || !body) return;
+
+    let size = 22;
+    while (size >= 8) {
+        paper.style.setProperty('--lp-font-size', `${size}pt`);
+        const fits = body.scrollHeight <= body.clientHeight + 2 && body.scrollWidth <= body.clientWidth + 2;
+        if (fits) break;
+        size -= 0.5;
+    }
+    lyricsPrintState.fontSize = Math.max(8, size);
+    applyLyricsPrintStyles();
+};
+
+function selectBlockIfCollapsed() {
+    const sel = window.getSelection();
+    const slot = document.getElementById('lp-slot-primary');
+    if (!sel || !slot || sel.rangeCount === 0) return false;
+
+    const anchorNode = sel.anchorNode;
+    if (!slot.contains(anchorNode)) return false;
+
+    if (sel.isCollapsed) {
+        const el = anchorNode.nodeType === 3 ? anchorNode.parentElement : anchorNode;
+        const block = el?.closest('.lp-block, .lp-sheet-title');
+        if (block && slot.contains(block)) {
+            const range = document.createRange();
+            range.selectNodeContents(block);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+    }
+    return !sel.isCollapsed;
+}
+
+window.applyLyricsPrintColor = function(command, value) {
+    if (!selectBlockIfCollapsed()) {
+        if (typeof window.showToast === 'function') {
+            window.showToast('Selecione um trecho ou clique em uma estrofe na folha primeiro.', 'info');
+        }
+        return;
+    }
+    try {
+        document.execCommand('styleWithCSS', false, true);
+        if (command === 'hiliteColor' && value === 'transparent') {
+            document.execCommand('hiliteColor', false, 'transparent');
+            document.execCommand('backColor', false, 'transparent');
+        } else {
+            document.execCommand(command, false, value);
+        }
+    } catch (err) {
+        console.warn('Falha ao aplicar cor:', err);
+    }
+    syncLyricsPrintSecondary();
+};
+
+window.applyLyricsPrintFormat = function(command) {
+    if (!selectBlockIfCollapsed()) {
+        if (typeof window.showToast === 'function') {
+            window.showToast('Selecione um trecho ou clique em uma estrofe na folha primeiro.', 'info');
+        }
+        return;
+    }
+    try {
+        document.execCommand('styleWithCSS', false, true);
+        document.execCommand(command, false, null);
+    } catch (err) {
+        console.warn('Falha ao aplicar formatação:', err);
+    }
+    syncLyricsPrintSecondary();
+    checkLyricsPrintFit();
+};
+
+window.clearLyricsPrintColors = function() {
+    const titleEl = document.getElementById('lp-sheet-title');
+    const bodyEl = document.getElementById('lp-sheet-body');
+    if (titleEl) {
+        titleEl.textContent = titleEl.innerText;
+    }
+    if (bodyEl) {
+        const blocks = bodyEl.querySelectorAll('.lp-block');
+        if (blocks.length > 0) {
+            blocks.forEach(b => {
+                b.removeAttribute('style');
+                b.textContent = b.innerText;
+            });
+        } else {
+            bodyEl.textContent = bodyEl.innerText;
+        }
+    }
+    syncLyricsPrintSecondary();
+    checkLyricsPrintFit();
+};
+
+window.executeLyricsPrint = function() {
+    const paper = document.getElementById('lp-paper');
+    const output = document.getElementById('print-sheet-output');
+    if (!paper || !output) return;
+
+    syncLyricsPrintSecondary();
+
+    const isLandscape = lyricsPrintState.layout !== 'full-portrait';
+    let pageStyle = document.getElementById('lp-dynamic-page-style');
+    if (!pageStyle) {
+        pageStyle = document.createElement('style');
+        pageStyle.id = 'lp-dynamic-page-style';
+        document.head.appendChild(pageStyle);
+    }
+    pageStyle.textContent = `@page { size: A4 ${isLandscape ? 'landscape' : 'portrait'}; margin: 0; }`;
+
+    const clone = paper.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+    output.innerHTML = '';
+    output.appendChild(clone);
+
+    window.print();
 };

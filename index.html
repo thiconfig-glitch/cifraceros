@@ -364,6 +364,9 @@
                             <div class="tool-group" id="sv-chat-btn-container" style="display: none;">
                                 <button class="tool-btn" id="btn-toolbar-chat" onclick="window.toggleLetrasChatPopup()" title="Comunicação / Chat da Equipe">💬 Chat</button>
                             </div>
+                            <div class="tool-group" id="sv-print-btn-container" style="display: none;">
+                                <button class="tool-btn" id="btn-open-lyrics-print" onclick="window.openLyricsPrintModal()" title="Pré-visualizar e imprimir letra">🖨️ Imprimir</button>
+                            </div>
                             <div class="tool-group" id="sync-btn-container" style="display: none;">
                                 <button class="btn btn-accent" onclick="window.dispararParaTeclado()" style="padding: 6px 12px; margin: 0; font-weight: bold; border-radius: 8px;">▶️ Mandar pro Teclado</button>
                             </div>
@@ -528,6 +531,134 @@
         <span class="floating-chat-icon">💬</span>
         <span id="chat-unread-badge" class="chat-unread-badge" style="display: none;"></span>
     </button>
+
+    <!-- Modal Pré-Tela de Impressão (Modo Letras) -->
+    <div id="lyrics-print-modal" class="lp-modal" style="display: none;" aria-modal="true" role="dialog">
+        <div class="lp-topbar">
+            <div class="lp-topbar-left">
+                <span class="lp-topbar-title">🖨️ Pré-visualização de Impressão</span>
+                <span id="lp-fit-status" class="lp-fit-badge ok">✓ Cabe na folha</span>
+            </div>
+            <div class="lp-topbar-actions">
+                <button type="button" class="lp-btn lp-btn-ghost" onclick="window.restoreLyricsPrintOriginal()" title="Desfazer edições e cores da pré-tela">↺ Restaurar original</button>
+                <button type="button" class="lp-btn lp-btn-ghost" onclick="window.closeLyricsPrintModal()">✕ Fechar</button>
+                <button type="button" class="lp-btn lp-btn-primary" onclick="window.executeLyricsPrint()">🖨️ Imprimir / PDF</button>
+            </div>
+        </div>
+
+        <div class="lp-workspace">
+            <aside class="lp-controls">
+                <div class="lp-control-group">
+                    <label class="lp-label">Formato da Folha</label>
+                    <div class="lp-segmented lp-segmented-grid">
+                        <button type="button" class="lp-seg-btn active" data-lp-layout="full-portrait" onclick="window.setLyricsPrintLayout('full-portrait')">📄 Inteira (Em pé)</button>
+                        <button type="button" class="lp-seg-btn" data-lp-layout="full-landscape" onclick="window.setLyricsPrintLayout('full-landscape')">📄 Inteira (Deitada)</button>
+                        <button type="button" class="lp-seg-btn" data-lp-layout="half-horizontal" onclick="window.setLyricsPrintLayout('half-horizontal')">✂️ 1/2 Folha Horiz.</button>
+                        <button type="button" class="lp-seg-btn" data-lp-layout="half-horizontal-2x" onclick="window.setLyricsPrintLayout('half-horizontal-2x')">✂️ 2x Meia Horiz.</button>
+                    </div>
+                </div>
+
+                <div class="lp-control-group">
+                    <label class="lp-label">Colunas</label>
+                    <div class="lp-segmented">
+                        <button type="button" class="lp-seg-btn active" data-lp-cols="1" onclick="window.setLyricsPrintColumns(1)">1 Coluna</button>
+                        <button type="button" class="lp-seg-btn" data-lp-cols="2" onclick="window.setLyricsPrintColumns(2)">2 Colunas</button>
+                    </div>
+                </div>
+
+                <div class="lp-control-group">
+                    <div class="lp-label-row">
+                        <label class="lp-label">Tamanho da Fonte</label>
+                        <span id="lp-font-val" class="lp-val-pill">13pt</span>
+                    </div>
+                    <div class="lp-font-row">
+                        <button type="button" class="lp-mini-btn" onclick="window.adjustLyricsPrintFont(-1)">A-</button>
+                        <input type="range" id="lp-font-range" min="8" max="24" step="0.5" value="13" oninput="window.setLyricsPrintFont(this.value)">
+                        <button type="button" class="lp-mini-btn" onclick="window.adjustLyricsPrintFont(1)">A+</button>
+                    </div>
+                    <button type="button" class="lp-btn lp-btn-accent-outline" onclick="window.autoFitLyricsPrint()" style="width: 100%; margin-top: 6px;">✨ Ajustar para caber na folha</button>
+                </div>
+
+                <div class="lp-control-group">
+                    <label class="lp-label">Espaçamento entre Linhas</label>
+                    <div class="lp-segmented">
+                        <button type="button" class="lp-seg-btn" data-lp-lh="1.25" onclick="window.setLyricsPrintLineHeight(1.25)">Compacto</button>
+                        <button type="button" class="lp-seg-btn active" data-lp-lh="1.5" onclick="window.setLyricsPrintLineHeight(1.5)">Normal</button>
+                        <button type="button" class="lp-seg-btn" data-lp-lh="1.8" onclick="window.setLyricsPrintLineHeight(1.8)">Largo</button>
+                    </div>
+                </div>
+
+                <div class="lp-control-group">
+                    <label class="lp-label">Margens</label>
+                    <div class="lp-segmented">
+                        <button type="button" class="lp-seg-btn" data-lp-margin="6" onclick="window.setLyricsPrintMargin(6)">Mínima</button>
+                        <button type="button" class="lp-seg-btn active" data-lp-margin="12" onclick="window.setLyricsPrintMargin(12)">Normal</button>
+                        <button type="button" class="lp-seg-btn" data-lp-margin="18" onclick="window.setLyricsPrintMargin(18)">Larga</button>
+                    </div>
+                </div>
+
+                <div class="lp-control-group">
+                    <label class="lp-label">Estilo e Exibição</label>
+                    <div class="lp-checks">
+                        <label class="lp-check"><input type="checkbox" id="lp-opt-title" checked onchange="window.updateLyricsPrintOptions()"> Mostrar Título</label>
+                        <label class="lp-check"><input type="checkbox" id="lp-opt-bold" onchange="window.updateLyricsPrintOptions()"> Negrito Geral</label>
+                        <label class="lp-check"><input type="checkbox" id="lp-opt-upper" onchange="window.updateLyricsPrintOptions()"> TUDO MAIÚSCULO</label>
+                        <label class="lp-check" id="lp-opt-cutline-wrap" style="display: none;"><input type="checkbox" id="lp-opt-cutline" checked onchange="window.updateLyricsPrintOptions()"> Linha pontilhada de corte</label>
+                    </div>
+                </div>
+
+                <div class="lp-control-group lp-color-panel">
+                    <label class="lp-label">Colorir Trecho / Estrofe</label>
+                    <p class="lp-hint">Selecione um trecho na folha (ou clique em uma estrofe) e escolha a cor. Você também pode digitar direto na folha para editar.</p>
+
+                    <div class="lp-sublabel">Cor do Texto</div>
+                    <div class="lp-swatches">
+                        <button type="button" class="lp-swatch" style="background:#111827" title="Preto" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('foreColor', '#111827')"></button>
+                        <button type="button" class="lp-swatch" style="background:#dc2626" title="Vermelho" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('foreColor', '#dc2626')"></button>
+                        <button type="button" class="lp-swatch" style="background:#2563eb" title="Azul" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('foreColor', '#2563eb')"></button>
+                        <button type="button" class="lp-swatch" style="background:#16a34a" title="Verde" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('foreColor', '#16a34a')"></button>
+                        <button type="button" class="lp-swatch" style="background:#7c3aed" title="Roxo" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('foreColor', '#7c3aed')"></button>
+                        <button type="button" class="lp-swatch" style="background:#ea580c" title="Laranja" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('foreColor', '#ea580c')"></button>
+                    </div>
+
+                    <div class="lp-sublabel">Marca-texto (Fundo)</div>
+                    <div class="lp-swatches">
+                        <button type="button" class="lp-swatch lp-swatch-none" title="Sem fundo" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('hiliteColor', 'transparent')">✕</button>
+                        <button type="button" class="lp-swatch" style="background:#fef08a" title="Amarelo" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('hiliteColor', '#fef08a')"></button>
+                        <button type="button" class="lp-swatch" style="background:#bfdbfe" title="Azul claro" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('hiliteColor', '#bfdbfe')"></button>
+                        <button type="button" class="lp-swatch" style="background:#fbcfe8" title="Rosa claro" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('hiliteColor', '#fbcfe8')"></button>
+                        <button type="button" class="lp-swatch" style="background:#bbf7d0" title="Verde claro" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('hiliteColor', '#bbf7d0')"></button>
+                        <button type="button" class="lp-swatch" style="background:#e5e7eb" title="Cinza claro" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintColor('hiliteColor', '#e5e7eb')"></button>
+                    </div>
+
+                    <div class="lp-inline-tools">
+                        <button type="button" class="lp-mini-btn" title="Negrito no trecho" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintFormat('bold')"><b>B</b></button>
+                        <button type="button" class="lp-mini-btn" title="Sublinhado no trecho" onmousedown="event.preventDefault()" onclick="window.applyLyricsPrintFormat('underline')"><u>U</u></button>
+                        <button type="button" class="lp-btn lp-btn-ghost lp-btn-sm" onmousedown="event.preventDefault()" onclick="window.clearLyricsPrintColors()">🧹 Limpar cores</button>
+                    </div>
+                </div>
+            </aside>
+
+            <section class="lp-stage" id="lp-stage">
+                <div class="lp-paper-wrapper" id="lp-paper-wrapper">
+                    <div id="lp-paper" class="lp-paper layout-full-portrait">
+                        <div class="lp-sheet-slot lp-slot-primary" id="lp-slot-primary">
+                            <h2 class="lp-sheet-title" id="lp-sheet-title" contenteditable="true" spellcheck="false"></h2>
+                            <div class="lp-sheet-body" id="lp-sheet-body" contenteditable="true" spellcheck="false"></div>
+                        </div>
+                        <div class="lp-cut-line" id="lp-cut-line"></div>
+                        <div class="lp-sheet-slot lp-slot-secondary" id="lp-slot-secondary" style="display: none;">
+                            <h2 class="lp-sheet-title" id="lp-sheet-title-copy"></h2>
+                            <div class="lp-sheet-body" id="lp-sheet-body-copy"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Container exclusivo para impressão (@media print) -->
+    <div id="print-sheet-output" aria-hidden="true"></div>
 
     <div id="toast-container" class="toast-container"></div>
 
