@@ -1667,6 +1667,14 @@ window.openSong = function(song) {
         svPrintContainer.style.display = window.appMode === 'letras' ? 'flex' : 'none';
     }
 
+    const svHighlightContainer = document.getElementById('sv-highlight-btn-container');
+    if (svHighlightContainer) {
+        svHighlightContainer.style.display = window.appMode === 'letras' ? 'flex' : 'none';
+        if (window.appMode === 'letras' && typeof window.updateHolyricsHighlightUI === 'function') {
+            window.updateHolyricsHighlightUI();
+        }
+    }
+
     const contentArea = document.getElementById('sv-content');
     contentArea.innerHTML = formatCifraText(song.lyrics, currentSemitoneOffset);
     contentArea.style.fontSize = `${currentFontSize}rem`;
@@ -1742,14 +1750,48 @@ function normalizeLinhaHolyrics(t) {
     return (t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-// Destaque do trecho atual do Holyrics desativado por padrão (evita marcações erradas).
-// Para reativar no futuro: localStorage.setItem('holyrics_highlight', 'true')
-window.enableHolyricsHighlight = localStorage.getItem('holyrics_highlight') === 'true';
+// Destaque do trecho atual do Holyrics ATIVADO por padrão (com botão para ligar/desligar no Modo Letras).
+window.enableHolyricsHighlight = localStorage.getItem('holyrics_highlight') !== 'false';
+window.lastHolyricsHighlight = '';
+
+window.updateHolyricsHighlightUI = function() {
+    const btn = document.getElementById('btn-toggle-holyrics-highlight');
+    if (!btn) return;
+    if (window.enableHolyricsHighlight) {
+        btn.classList.add('active');
+        btn.textContent = '🟡 Destaque: ON';
+    } else {
+        btn.classList.remove('active');
+        btn.textContent = '⚪ Destaque: OFF';
+    }
+};
+
+window.toggleHolyricsHighlight = function() {
+    window.enableHolyricsHighlight = !window.enableHolyricsHighlight;
+    localStorage.setItem('holyrics_highlight', window.enableHolyricsHighlight ? 'true' : 'false');
+    window.updateHolyricsHighlightUI();
+    if (window.enableHolyricsHighlight) {
+        window.showToast('🟡 Destaque Holyrics', 'Destaque ao vivo ATIVADO.');
+        if (window.lastHolyricsHighlight) {
+            window.destacarTrechoHolyrics(window.lastHolyricsHighlight);
+        }
+    } else {
+        window.showToast('⚪ Destaque Holyrics', 'Destaque ao vivo DESATIVADO.');
+        const area = document.getElementById('sv-content');
+        if (area && currentActiveSong) {
+            area.innerHTML = escapeHtmlLetras(currentActiveSong.lyrics || '');
+        }
+    }
+};
 
 window.destacarTrechoHolyrics = function(trecho, options = {}) {
     if (window.appMode !== 'letras') return;
     const area = document.getElementById('sv-content');
     if (!area || !currentActiveSong) return;
+
+    if (typeof trecho === 'string') {
+        window.lastHolyricsHighlight = trecho;
+    }
 
     const liveLyrics = typeof options.lyrics === 'string' && options.lyrics.trim() ? options.lyrics : null;
     const lyricsChanged = Boolean(liveLyrics && currentActiveSong.lyrics !== liveLyrics);
@@ -1759,7 +1801,7 @@ window.destacarTrechoHolyrics = function(trecho, options = {}) {
 
     const baseLyrics = currentActiveSong.lyrics || '';
 
-    // Com o destaque desligado (padrão), apenas atualiza o texto limpo da letra se ela mudou.
+    // Com o destaque desligado pelo botão, apenas atualiza o texto limpo da letra se ela mudou.
     if (!window.enableHolyricsHighlight) {
         if (lyricsChanged) {
             area.innerHTML = escapeHtmlLetras(baseLyrics);
@@ -1768,13 +1810,24 @@ window.destacarTrechoHolyrics = function(trecho, options = {}) {
     }
 
     const linhas = baseLyrics.split('\n');
+    const slideLines = new Set(
+        (trecho || '')
+            .split('\n')
+            .map(normalizeLinhaHolyrics)
+            .filter(Boolean)
+    );
     const alvo = normalizeLinhaHolyrics(trecho);
 
     const marcadas = new Set();
-    if (alvo) {
+    if (slideLines.size) {
         linhas.forEach((l, i) => {
             const nl = normalizeLinhaHolyrics(l);
-            if (nl && nl.length >= 4 && alvo.includes(nl)) marcadas.add(i);
+            if (!nl) return;
+            if (slideLines.has(nl)) {
+                marcadas.add(i);
+            } else if (nl.length >= 4 && alvo && alvo.includes(nl)) {
+                marcadas.add(i);
+            }
         });
     }
 
