@@ -1742,10 +1742,10 @@ window.destacarTrechoHolyrics = function(trecho) {
     const alvo = norm(trecho);
     if (!alvo) return;
     const linhas = (currentActiveSong.lyrics||'').split('\n');
-    let idx = linhas.findIndex(l => norm(l) && alvo.includes(norm(l)));
-    if (idx < 0) idx = linhas.findIndex(l => norm(l) && norm(l).includes(alvo.split(' ').slice(0,4).join(' ')));
-    if (idx < 0) return;
-    area.innerHTML = linhas.map((l,i)=> i===idx ? '<mark style="background:#f0b429;color:#000;border-radius:6px;padding:2px 6px">'+l.replace(/</g,'&lt;')+'</mark>' : l.replace(/</g,'&lt;')).join('\n');
+    const marcadas = new Set();
+    linhas.forEach((l,i)=>{ if (norm(l) && alvo.includes(norm(l))) marcadas.add(i); });
+    if (!marcadas.size) return;
+    area.innerHTML = linhas.map((l,i)=> marcadas.has(i) ? '<mark style="background:#f0b429;color:#000;border-radius:6px;padding:2px 6px">'+l.replace(/</g,'&lt;')+'</mark>' : l.replace(/</g,'&lt;')).join('\n');
     const mark = area.querySelector('mark');
     if (mark) mark.scrollIntoView({behavior:'smooth', block:'center'});
 };
