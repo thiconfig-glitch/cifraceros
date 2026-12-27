@@ -1732,6 +1732,24 @@ window.openSong = function(song) {
     }
 };
 
+
+// Destaque do trecho atual do Holyrics (Modo Letras)
+window.destacarTrechoHolyrics = function(trecho) {
+    if (!trecho || window.appMode !== 'letras') return;
+    const area = document.getElementById('sv-content');
+    if (!area || !currentActiveSong) return;
+    const norm = t => (t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const alvo = norm(trecho);
+    if (!alvo) return;
+    const linhas = (currentActiveSong.lyrics||'').split('\n');
+    let idx = linhas.findIndex(l => norm(l) && alvo.includes(norm(l)));
+    if (idx < 0) idx = linhas.findIndex(l => norm(l) && norm(l).includes(alvo.split(' ').slice(0,4).join(' ')));
+    if (idx < 0) return;
+    area.innerHTML = linhas.map((l,i)=> i===idx ? '<mark style="background:#f0b429;color:#000;border-radius:6px;padding:2px 6px">'+l.replace(/</g,'&lt;')+'</mark>' : l.replace(/</g,'&lt;')).join('\n');
+    const mark = area.querySelector('mark');
+    if (mark) mark.scrollIntoView({behavior:'smooth', block:'center'});
+};
+
 window.adjustFontSize = function(delta) {
     currentFontSize = Math.max(0.5, Math.min(3, currentFontSize + delta));
     document.getElementById('sv-content').style.fontSize = `${currentFontSize}rem`;
@@ -3065,6 +3083,7 @@ function startListeningToLetrasSync() {
                 if (song && song.id !== currentActiveSongId) {
                     window.showToast('📡 Sincronização', 'Sessão restaurada!');
                     window.openSong(song);
+                    if (data.highlight) setTimeout(()=>window.destacarTrechoHolyrics(data.highlight), 300);
                 }
             }
             return;
@@ -3082,9 +3101,11 @@ function startListeningToLetrasSync() {
                 pendingSyncSongId = data.songId;
             } else {
                 const song = songsData.find(s => s.id === data.songId);
-                if (song) {
+                if (song && song.id === currentActiveSongId && data.highlight) { window.destacarTrechoHolyrics(data.highlight); }
+                else if (song) {
                     window.showToast('📡 Sincronização', '🔥 Nova música recebida!');
                     window.openSong(song);
+                    if (data.highlight) setTimeout(()=>window.destacarTrechoHolyrics(data.highlight), 300);
                 }
             }
         }
@@ -3174,6 +3195,7 @@ function startListeningToCifrasSync() {
                 if (song && song.id !== currentActiveSongId) {
                     window.showToast('📡 Sincronia Banda', `Música ativa: ${song.title}`);
                     window.openSong(song);
+                    if (data.highlight) setTimeout(()=>window.destacarTrechoHolyrics(data.highlight), 300);
                 }
             }
             return;

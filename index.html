@@ -116,16 +116,6 @@
             };
 
             window.playCifraSplash(1950);
-
-            window.addEventListener('DOMContentLoaded', function() {
-                if (typeof window.selectAppMode === 'function') {
-                    const origSelect = window.selectAppMode;
-                    window.selectAppMode = function(mode) {
-                        window.playCifraSplash(1350);
-                        return origSelect.apply(this, arguments);
-                    };
-                }
-            });
         })();
     </script>
     <div id="mode-selection-overlay" class="mode-selection-overlay">
