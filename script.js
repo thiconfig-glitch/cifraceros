@@ -1733,21 +1733,99 @@ window.openSong = function(song) {
 };
 
 
-// Destaque do trecho atual do Holyrics (Modo Letras)
-window.destacarTrechoHolyrics = function(trecho) {
-    if (!trecho || window.appMode !== 'letras') return;
+// Sincronização ao vivo e destaque do trecho atual do Holyrics (Modo Letras)
+function escapeHtmlLetras(str) {
+    return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function normalizeLinhaHolyrics(t) {
+    return (t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+window.destacarTrechoHolyrics = function(trecho, options = {}) {
+    if (window.appMode !== 'letras') return;
     const area = document.getElementById('sv-content');
     if (!area || !currentActiveSong) return;
-    const norm = t => (t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-    const alvo = norm(trecho);
-    if (!alvo) return;
-    const linhas = (currentActiveSong.lyrics||'').split('\n');
+
+    const liveLyrics = typeof options.lyrics === 'string' && options.lyrics.trim() ? options.lyrics : null;
+    if (liveLyrics && currentActiveSong.lyrics !== liveLyrics) {
+        currentActiveSong.lyrics = liveLyrics;
+    }
+
+    const baseLyrics = currentActiveSong.lyrics || '';
+    const linhas = baseLyrics.split('\n');
+    const alvo = normalizeLinhaHolyrics(trecho);
+
     const marcadas = new Set();
-    linhas.forEach((l,i)=>{ if (norm(l) && alvo.includes(norm(l))) marcadas.add(i); });
-    if (!marcadas.size) return;
-    area.innerHTML = linhas.map((l,i)=> marcadas.has(i) ? '<mark style="background:#f0b429;color:#000;border-radius:6px;padding:2px 6px">'+l.replace(/</g,'&lt;')+'</mark>' : l.replace(/</g,'&lt;')).join('\n');
-    const mark = area.querySelector('mark');
-    if (mark) mark.scrollIntoView({behavior:'smooth', block:'center'});
+    if (alvo) {
+        linhas.forEach((l, i) => {
+            const nl = normalizeLinhaHolyrics(l);
+            if (nl && alvo.includes(nl)) marcadas.add(i);
+        });
+    }
+
+    // Se o texto recebido do Holyrics tiver linhas alteradas/novas que não bateram na letra salva,
+    // exibe o slide exato em destaque no topo para ninguém perder a mudança ao vivo.
+    let liveBannerHtml = '';
+    if (trecho && trecho.trim() && !marcadas.size) {
+        liveBannerHtml = '<div id="holyrics-live-banner" style="background:rgba(240,180,41,0.16);border:2px solid #f0b429;border-radius:10px;padding:12px 16px;margin-bottom:18px;color:#fff;white-space:pre-wrap;">'
+            + '<div style="font-size:0.7em;font-weight:700;letter-spacing:0.08em;color:#f0b429;margin-bottom:4px;">● AO VIVO • HOLYRICS</div>'
+            + '<mark style="background:#f0b429;color:#000;border-radius:6px;padding:2px 6px">' + escapeHtmlLetras(trecho.trim()) + '</mark>'
+            + '</div>';
+    }
+
+    const bodyHtml = linhas.map((l, i) =>
+        marcadas.has(i)
+            ? '<mark style="background:#f0b429;color:#000;border-radius:6px;padding:2px 6px">' + escapeHtmlLetras(l) + '</mark>'
+            : escapeHtmlLetras(l)
+    ).join('\n');
+
+    area.innerHTML = liveBannerHtml + bodyHtml;
+
+    const target = area.querySelector('#holyrics-live-banner') || area.querySelector('mark');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+
+window.applyHolyricsSync = function(data, isRestore = false) {
+    if (!data || window.appMode !== 'letras') return;
+    const hasLyrics = typeof data.lyrics === 'string' && data.lyrics.trim().length > 0;
+    const hasHighlight = typeof data.highlight === 'string' && data.highlight.trim().length > 0;
+    const song = data.songId ? songsData.find(s => s.id === data.songId) : null;
+
+    if (song) {
+        const isSameSong = song.id === currentActiveSongId;
+        if (hasLyrics && song.lyrics !== data.lyrics) {
+            song.lyrics = data.lyrics;
+        }
+        if (!isSameSong) {
+            window.showToast('📡 Sincronização', isRestore ? 'Sessão restaurada!' : '🔥 Nova música recebida!');
+            window.openSong(song);
+            if (hasHighlight || hasLyrics) {
+                setTimeout(() => window.destacarTrechoHolyrics(data.highlight || '', { lyrics: data.lyrics }), 250);
+            }
+        } else if (hasHighlight || hasLyrics) {
+            window.destacarTrechoHolyrics(data.highlight || '', { lyrics: data.lyrics });
+        }
+        return;
+    }
+
+    // Fallback: se a música não existir no Cifra Ceros mas o Holyrics enviar letra/trecho ao vivo
+    if (hasLyrics || hasHighlight) {
+        const liveId = data.songId || 'holyrics_live';
+        const liveTitle = data.songTitle || data.title || 'Holyrics (Ao Vivo)';
+        const liveText = hasLyrics ? data.lyrics : data.highlight;
+        const liveSong = { id: liveId, title: liveTitle, lyrics: liveText, isHolyricsLive: true };
+
+        if (currentActiveSongId !== liveId) {
+            window.showToast('📡 Holyrics Ao Vivo', `Abrindo: ${liveTitle}`);
+            window.openSong(liveSong);
+            setTimeout(() => window.destacarTrechoHolyrics(data.highlight || '', { lyrics: liveText }), 250);
+        } else {
+            const titleEl = document.getElementById('sv-title');
+            if (titleEl && titleEl.textContent !== liveTitle) titleEl.textContent = liveTitle;
+            window.destacarTrechoHolyrics(data.highlight || '', { lyrics: liveText });
+        }
+    }
 };
 
 window.adjustFontSize = function(delta) {
@@ -3076,15 +3154,10 @@ function startListeningToLetrasSync() {
             if (Date.now() - docTime > 20 * 60 * 1000) return;
             if (!window.acceptBolhaSync) return;
             
-            if (songsData.length === 0) {
+            if (songsData.length === 0 && !data.lyrics) {
                 pendingSyncSongId = data.songId;
             } else {
-                const song = songsData.find(s => s.id === data.songId);
-                if (song && song.id !== currentActiveSongId) {
-                    window.showToast('📡 Sincronização', 'Sessão restaurada!');
-                    window.openSong(song);
-                    if (data.highlight) setTimeout(()=>window.destacarTrechoHolyrics(data.highlight), 300);
-                }
+                window.applyHolyricsSync(data, true);
             }
             return;
         }
@@ -3097,16 +3170,10 @@ function startListeningToLetrasSync() {
                 return;
             }
             
-            if (songsData.length === 0) {
+            if (songsData.length === 0 && !data.lyrics) {
                 pendingSyncSongId = data.songId;
             } else {
-                const song = songsData.find(s => s.id === data.songId);
-                if (song && song.id === currentActiveSongId && data.highlight) { window.destacarTrechoHolyrics(data.highlight); }
-                else if (song) {
-                    window.showToast('📡 Sincronização', '🔥 Nova música recebida!');
-                    window.openSong(song);
-                    if (data.highlight) setTimeout(()=>window.destacarTrechoHolyrics(data.highlight), 300);
-                }
+                window.applyHolyricsSync(data, false);
             }
         }
     });
