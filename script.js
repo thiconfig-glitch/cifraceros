@@ -1742,17 +1742,31 @@ function normalizeLinhaHolyrics(t) {
     return (t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// Destaque do trecho atual do Holyrics desativado por padrão (evita marcações erradas).
+// Para reativar no futuro: localStorage.setItem('holyrics_highlight', 'true')
+window.enableHolyricsHighlight = localStorage.getItem('holyrics_highlight') === 'true';
+
 window.destacarTrechoHolyrics = function(trecho, options = {}) {
     if (window.appMode !== 'letras') return;
     const area = document.getElementById('sv-content');
     if (!area || !currentActiveSong) return;
 
     const liveLyrics = typeof options.lyrics === 'string' && options.lyrics.trim() ? options.lyrics : null;
-    if (liveLyrics && currentActiveSong.lyrics !== liveLyrics) {
+    const lyricsChanged = Boolean(liveLyrics && currentActiveSong.lyrics !== liveLyrics);
+    if (lyricsChanged) {
         currentActiveSong.lyrics = liveLyrics;
     }
 
     const baseLyrics = currentActiveSong.lyrics || '';
+
+    // Com o destaque desligado (padrão), apenas atualiza o texto limpo da letra se ela mudou.
+    if (!window.enableHolyricsHighlight) {
+        if (lyricsChanged) {
+            area.innerHTML = escapeHtmlLetras(baseLyrics);
+        }
+        return;
+    }
+
     const linhas = baseLyrics.split('\n');
     const alvo = normalizeLinhaHolyrics(trecho);
 
@@ -1760,18 +1774,8 @@ window.destacarTrechoHolyrics = function(trecho, options = {}) {
     if (alvo) {
         linhas.forEach((l, i) => {
             const nl = normalizeLinhaHolyrics(l);
-            if (nl && alvo.includes(nl)) marcadas.add(i);
+            if (nl && nl.length >= 4 && alvo.includes(nl)) marcadas.add(i);
         });
-    }
-
-    // Se o texto recebido do Holyrics tiver linhas alteradas/novas que não bateram na letra salva,
-    // exibe o slide exato em destaque no topo para ninguém perder a mudança ao vivo.
-    let liveBannerHtml = '';
-    if (trecho && trecho.trim() && !marcadas.size) {
-        liveBannerHtml = '<div id="holyrics-live-banner" style="background:rgba(240,180,41,0.16);border:2px solid #f0b429;border-radius:10px;padding:12px 16px;margin-bottom:18px;color:#fff;white-space:pre-wrap;">'
-            + '<div style="font-size:0.7em;font-weight:700;letter-spacing:0.08em;color:#f0b429;margin-bottom:4px;">● AO VIVO • HOLYRICS</div>'
-            + '<mark style="background:#f0b429;color:#000;border-radius:6px;padding:2px 6px">' + escapeHtmlLetras(trecho.trim()) + '</mark>'
-            + '</div>';
     }
 
     const bodyHtml = linhas.map((l, i) =>
@@ -1780,9 +1784,9 @@ window.destacarTrechoHolyrics = function(trecho, options = {}) {
             : escapeHtmlLetras(l)
     ).join('\n');
 
-    area.innerHTML = liveBannerHtml + bodyHtml;
+    area.innerHTML = bodyHtml;
 
-    const target = area.querySelector('#holyrics-live-banner') || area.querySelector('mark');
+    const target = area.querySelector('mark');
     if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
 
